@@ -199,7 +199,9 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
           }
           setMessage(
             run.status === "success"
-              ? { text: `Selesai: ${run.newItems} berita baru ditemukan, ${run.generatedArticles} artikel siap direview.` }
+              ? {
+                  text: `Selesai: ${run.newItems} berita baru ditemukan, ${run.generatedArticles} artikel siap direview.${run.error ? ` Catatan: ${run.error}` : ""}`,
+                }
               : { text: `Gagal: ${run.error ?? "lihat Log AI"}`, error: true },
           );
           break;

@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
 import { articles, runs, sourceItems, sources, type Source } from "@/db/schema";
+import { AiUnavailableError } from "./ai/errors";
 import { triage, usedModel, writeArticle } from "./ai/writer";
 import { collectRss } from "./collector/rss";
 import { collectSteamApp, findSteamImage } from "./collector/steam";
@@ -115,6 +116,7 @@ async function executeRun(runId: number): Promise<PipelineResult> {
 
   const stats = { fetchedItems: 0, newItems: 0, selectedItems: 0, generatedArticles: 0 };
   const created: { id: number; title: string }[] = [];
+  let lastAiError: string | null = null;
 
   try {
     // ---- 1. collect ------------------------------------------------------
@@ -302,6 +304,18 @@ async function executeRun(runId: number): Promise<PipelineResult> {
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           say(`✗ Gagal menulis "${item.title}": ${message}`);
+          if (err instanceof AiUnavailableError && err.transient) {
+            // AI is busy/rate-limited: keep this and the remaining picks for the next run.
+            const remaining = picks.slice(picks.indexOf(pick)).map((p) => p.id);
+            await db
+              .update(sourceItems)
+              .set({ status: "new", note: "AI sibuk, dicoba lagi nanti", updatedAt: new Date() })
+              .where(inArray(sourceItems.id, remaining));
+            say(`AI sedang sibuk, ${remaining.length} berita disimpan untuk proses berikutnya.`);
+            lastAiError = message;
+            await progress();
+            break;
+          }
           await db
             .update(sourceItems)
             .set({ status: "failed", note: message.slice(0, 500), updatedAt: new Date() })
@@ -314,7 +328,14 @@ async function executeRun(runId: number): Promise<PipelineResult> {
     say(`Selesai: ${stats.generatedArticles} artikel baru menunggu review.`);
     await db
       .update(runs)
-      .set({ ...stats, status: "success", log, finishedAt: new Date() })
+      .set({
+        ...stats,
+        // AI busy before anything was written counts as a failed run, so the admin sees why.
+        status: lastAiError && stats.generatedArticles === 0 ? "error" : "success",
+        error: lastAiError,
+        log,
+        finishedAt: new Date(),
+      })
       .where(eq(runs.id, run.id));
 
     if (created.length) await notifyAdmin(run.id, created);

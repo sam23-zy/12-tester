@@ -2,7 +2,37 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { CATEGORIES, CATEGORY_SLUGS } from "../categories";
 import { aiConfig } from "../config";
-import { triageModel, writerLabel, writerModel } from "./model";
+import { AiUnavailableError, explainAiError, isAuthError, isModelMissing, isTransientError } from "./errors";
+import { triageModels, writerLabel, writerModels } from "./model";
+
+let lastUsedModel: string | null = null;
+
+/**
+ * Tries each model in turn. Moves to the next one when a model is busy, rate-limited or missing;
+ * stops at once on an API key problem.
+ */
+export async function withFallback<T>(
+  models: { id: string; model: Parameters<typeof generateText>[0]["model"] }[],
+  call: (model: Parameters<typeof generateText>[0]["model"]) => Promise<T>,
+): Promise<T> {
+  let lastError: unknown;
+  for (const { id, model } of models) {
+    try {
+      const result = await call(model);
+      lastUsedModel = id;
+      return result;
+    } catch (err) {
+      lastError = err;
+      if (isAuthError(err)) break;
+      if (isTransientError(err) || isModelMissing(err)) {
+        console.warn(`[ai] ${id} gagal, mencoba model lain:`, err instanceof Error ? err.message : err);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new AiUnavailableError(explainAiError(lastError), isTransientError(lastError));
+}
 
 /** Set AI_MOCK=1 to test the whole pipeline locally without an AI key. */
 const MOCK = process.env.AI_MOCK === "1";
@@ -54,10 +84,11 @@ export async function triage(
     )
     .join("\n");
 
-  const { output } = await generateText({
-    model: triageModel(),
+  const { output } = await withFallback(triageModels(), (model) => generateText({
+    model,
+    maxRetries: 1,
     output: Output.object({ schema: triageSchema }),
-    timeout: { totalMs: 120_000 },
+    timeout: { totalMs: 90_000 },
     system: [
       "Kamu adalah redaktur senior situs berita game.",
       `Tugasmu memilih maksimal ${limit} berita yang paling layak diterbitkan dari daftar kandidat.`,
@@ -78,7 +109,7 @@ export async function triage(
       "Kandidat:",
       list,
     ].join("\n"),
-  });
+  }));
 
   const ids = new Set(candidates.map((c) => c.id));
   const seen = new Set<number>();
@@ -133,10 +164,11 @@ export async function writeArticle(input: WriteInput): Promise<WrittenArticle> {
     (c) => `- ${c.slug}: ${c.description}`,
   ).join("\n");
 
-  const { output } = await generateText({
-    model: writerModel(),
+  const { output } = await withFallback(writerModels(), (model) => generateText({
+    model,
+    maxRetries: 1,
     output: Output.object({ schema: articleSchema }),
-    timeout: { totalMs: 150_000 },
+    timeout: { totalMs: 120_000 },
     system: [
       `Kamu adalah jurnalis game profesional. Tulis artikel berita dalam ${aiConfig.language}.`,
       "Aturan penulisan:",
@@ -164,7 +196,7 @@ export async function writeArticle(input: WriteInput): Promise<WrittenArticle> {
     ]
       .filter((l) => l !== undefined)
       .join("\n"),
-  });
+  }));
 
   return output;
 }
@@ -183,4 +215,4 @@ function mockArticle(input: WriteInput): WrittenArticle {
   };
 }
 
-export const usedModel = () => (MOCK ? "mock" : writerLabel());
+export const usedModel = () => (MOCK ? "mock" : (lastUsedModel ?? writerLabel()));

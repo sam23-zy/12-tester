@@ -11,18 +11,32 @@ import type { LanguageModel } from "ai";
  */
 export type Provider = "google" | "anthropic" | "openai";
 
-const DEFAULTS: Record<Provider, { writer: string; triage: string; keyEnv: string }> = {
+const DEFAULTS: Record<
+  Provider,
+  { writer: string; triage: string; writerFallbacks: string[]; triageFallbacks: string[]; keyEnv: string }
+> = {
   google: {
     writer: "gemini-3.5-flash",
     triage: "gemini-3.5-flash-lite",
+    // Tried in order when a model is busy ("high demand") or unavailable.
+    writerFallbacks: ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"],
+    triageFallbacks: ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-flash-latest"],
     keyEnv: "GOOGLE_GENERATIVE_AI_API_KEY",
   },
   anthropic: {
     writer: "claude-sonnet-5-5",
     triage: "claude-haiku-5-5",
+    writerFallbacks: ["claude-haiku-5-5"],
+    triageFallbacks: ["claude-sonnet-5-5"],
     keyEnv: "ANTHROPIC_API_KEY",
   },
-  openai: { writer: "gpt-5.5", triage: "gpt-5.5-mini", keyEnv: "OPENAI_API_KEY" },
+  openai: {
+    writer: "gpt-5.5",
+    triage: "gpt-5.5-mini",
+    writerFallbacks: ["gpt-5.5-mini"],
+    triageFallbacks: ["gpt-5.5"],
+    keyEnv: "OPENAI_API_KEY",
+  },
 };
 
 export function getProvider(): Provider {
@@ -54,17 +68,37 @@ function build(provider: Provider, id: string): LanguageModel {
   }
 }
 
-export const writerModel = () => {
-  const m = modelIds();
-  return build(m.provider, m.writer);
-};
+const list = (v: string | undefined) =>
+  (v ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
 
-export const triageModel = () => {
-  const m = modelIds();
-  return build(m.provider, m.triage);
-};
+function chain(primary: string, fallbacks: string[]) {
+  return [...new Set([primary, ...fallbacks])];
+}
 
-/** Label stored on each article, e.g. "google/gemini-3.5-flash". */
+/** Writer model followed by fallbacks (AI_FALLBACK_MODELS overrides the built-in list). */
+export function writerModels() {
+  const m = modelIds();
+  const fallbacks = list(process.env.AI_FALLBACK_MODELS);
+  return chain(m.writer, fallbacks.length ? fallbacks : DEFAULTS[m.provider].writerFallbacks).map((id) => ({
+    id: `${m.provider}/${id}`,
+    model: build(m.provider, id),
+  }));
+}
+
+/** Triage model followed by fallbacks. */
+export function triageModels() {
+  const m = modelIds();
+  const fallbacks = list(process.env.AI_FALLBACK_MODELS);
+  return chain(m.triage, fallbacks.length ? fallbacks : DEFAULTS[m.provider].triageFallbacks).map((id) => ({
+    id: `${m.provider}/${id}`,
+    model: build(m.provider, id),
+  }));
+}
+
+/** Label of the main writer model, e.g. "google/gemini-3.5-flash". */
 export const writerLabel = () => {
   const m = modelIds();
   return `${m.provider}/${m.writer}`;
