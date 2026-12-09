@@ -15,7 +15,6 @@ const DEFAULT_SOURCES: { name: string; type: "rss" | "steam"; url: string }[] = 
   { name: "Eurogamer", type: "rss", url: "https://www.eurogamer.net/feed" },
   { name: "Gematsu", type: "rss", url: "https://www.gematsu.com/feed" },
   { name: "Pocket Gamer", type: "rss", url: "https://www.pocketgamer.com/news/index.rss" },
-  { name: "Dot Esports", type: "rss", url: "https://dotesports.com/feed" },
   // Official platform blogs (RSS)
   { name: "PlayStation Blog", type: "rss", url: "https://blog.playstation.com/feed/" },
   { name: "Xbox Wire", type: "rss", url: "https://news.xbox.com/en-us/feed/" },

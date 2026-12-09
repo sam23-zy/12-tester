@@ -1,8 +1,8 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- images come from many external hosts */
 import { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import { SafeImage } from "@/components/SafeImage";
 import { CATEGORIES, categoryLabel } from "@/lib/categories";
 
 type Status = "pending" | "published" | "rejected" | "draft";
@@ -36,6 +36,16 @@ type Run = {
   log: string[];
   error: string | null;
   startedAt: string;
+};
+
+type Source = {
+  id: number;
+  name: string;
+  type: "rss" | "steam";
+  url: string;
+  enabled: boolean;
+  lastFetchedAt: string | null;
+  lastError: string | null;
 };
 
 type Stats = { byStatus: Record<Status, number>; publishedToday: number; lastRun: Run | null };
@@ -145,7 +155,7 @@ function Login({ onLogin }: { onLogin: (key: string) => void }) {
 
 function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void }) {
   const api = useApi(apiKey);
-  const [tab, setTab] = useState<Status | "log">("pending");
+  const [tab, setTab] = useState<Status | "log" | "sources">("pending");
   const [stats, setStats] = useState<Stats | null>(null);
   const [items, setItems] = useState<Article[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -159,13 +169,15 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
     try {
       const [s, data] = await Promise.all([
         api<Stats>("/stats"),
-        tab === "log"
-          ? api<Run[]>("/runs?limit=10")
-          : api<{ items: Article[] }>(`/articles?status=${tab}&sort=${tab === "pending" ? "score" : "newest"}&limit=50`),
+        tab === "sources"
+          ? Promise.resolve(null)
+          : tab === "log"
+            ? api<Run[]>("/runs?limit=10")
+            : api<{ items: Article[] }>(`/articles?status=${tab}&sort=${tab === "pending" ? "score" : "newest"}&limit=50`),
       ]);
       setStats(s);
       if (tab === "log") setRuns(data as Run[]);
-      else setItems((data as { items: Article[] }).items);
+      else if (tab !== "sources") setItems((data as { items: Article[] }).items);
     } catch (err) {
       if (err instanceof ApiFail && /API key/i.test(err.message)) onLogout();
       setMessage({ text: err instanceof Error ? err.message : "Gagal memuat", error: true });
@@ -177,6 +189,12 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
+  }, [refresh]);
+
+  // Always call the latest refresh (the tab may change while a run is being watched).
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
   }, [refresh]);
 
   const watching = useRef<number | null>(null);
@@ -200,7 +218,7 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
           setMessage(
             run.status === "success"
               ? {
-                  text: `Selesai: ${run.newItems} berita baru ditemukan, ${run.generatedArticles} artikel siap direview.${run.error ? ` Catatan: ${run.error}` : ""}`,
+                  text: `Selesai: ${run.generatedArticles} artikel baru siap direview (${run.newItems} berita baru dari sumber).${run.error ? ` Catatan: ${run.error}` : ""}`,
                 }
               : { text: `Gagal: ${run.error ?? "lihat Log AI"}`, error: true },
           );
@@ -211,10 +229,10 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
       } finally {
         watching.current = null;
         setCollecting(false);
-        await refresh();
+        await refreshRef.current();
       }
     },
-    [api, refresh],
+    [api],
   );
 
   // If a run is already in progress when the page opens (scheduled run, or after a reload), follow it.
@@ -296,11 +314,19 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
         >
           Log AI
         </button>
+        <button
+          onClick={() => setTab("sources")}
+          className={`whitespace-nowrap border-b-2 px-3 py-2 ${tab === "sources" ? "border-lime-400 text-white" : "border-transparent text-zinc-400"}`}
+        >
+          Sumber
+        </button>
       </nav>
 
       {loading ? <p className="text-sm text-zinc-500">Memuat...</p> : null}
 
-      {tab === "log" ? (
+      {tab === "sources" ? (
+        <Sources api={api} />
+      ) : tab === "log" ? (
         <div className="flex flex-col gap-3">
           {runs.length === 0 && !loading ? <p className="text-zinc-400">Belum ada proses.</p> : null}
           {runs.map((r) => (
@@ -330,7 +356,7 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
               className="flex gap-3 rounded-lg border border-white/10 bg-zinc-900/60 p-3 text-left hover:border-lime-400/50"
             >
               <div className="size-20 shrink-0 overflow-hidden rounded bg-zinc-800">
-                {a.imageUrl ? <img src={a.imageUrl} alt="" className="size-full object-cover" /> : null}
+                {a.imageUrl ? <SafeImage src={a.imageUrl} alt="" className="size-full object-cover" /> : null}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 font-bold">{a.title}</p>
@@ -453,7 +479,9 @@ function Editor({
 
       <div className="flex flex-col gap-2 text-sm">
         Gambar
-        {form.imageUrl ? <img src={form.imageUrl} alt="" className="max-h-60 rounded-lg border border-white/10 object-cover" /> : null}
+        {form.imageUrl ? (
+          <SafeImage key={form.imageUrl} src={form.imageUrl} alt="" className="max-h-60 min-h-32 rounded-lg border border-white/10 object-cover" />
+        ) : null}
         <input value={form.imageUrl} onChange={set("imageUrl")} placeholder="URL gambar" className={input} />
         <div className="flex flex-wrap items-center gap-2">
           <label className="cursor-pointer rounded-lg border border-white/15 px-3 py-2">
@@ -552,6 +580,102 @@ function Editor({
           Hapus
         </button>
       </div>
+    </div>
+  );
+}
+
+function Sources({ api }: { api: ReturnType<typeof useApi> }) {
+  const [list, setList] = useState<Source[]>([]);
+  const [form, setForm] = useState({ name: "", type: "rss" as "rss" | "steam", url: "" });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setList(await api<Source[]>("/sources"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memuat");
+    }
+  }, [api]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const input = "rounded-lg border border-white/15 bg-zinc-900 px-3 py-2 text-sm";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act(async () => {
+            await api("/sources", { method: "POST", body: JSON.stringify(form) });
+            setForm({ name: "", type: "rss", url: "" });
+          });
+        }}
+        className="flex flex-col gap-2 rounded-lg border border-white/10 bg-zinc-900/60 p-3"
+      >
+        <p className="text-sm font-bold">Tambah sumber</p>
+        <div className="flex gap-2">
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama, mis. IGN" className={`${input} flex-1`} />
+          <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as "rss" | "steam" })} className={input}>
+            <option value="rss">RSS</option>
+            <option value="steam">Steam</option>
+          </select>
+        </div>
+        <input
+          value={form.url}
+          onChange={(e) => setForm({ ...form, url: e.target.value })}
+          placeholder={form.type === "rss" ? "URL RSS feed, mis. https://feeds.feedburner.com/ign/games-all" : "Steam app id, mis. 1245620"}
+          className={input}
+        />
+        <button disabled={busy || !form.name || !form.url} className="self-start rounded-lg bg-lime-400 px-4 py-2 text-sm font-bold text-zinc-950 disabled:opacity-50">
+          Tambah
+        </button>
+      </form>
+
+      {error ? <p className="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-300">{error}</p> : null}
+
+      {list.map((src) => (
+        <div key={src.id} className={`rounded-lg border border-white/10 p-3 text-sm ${src.enabled ? "bg-zinc-900/60" : "opacity-50"}`}>
+          <div className="flex items-center gap-2">
+            <span className="flex-1 font-bold">{src.name}</span>
+            <span className="rounded bg-white/10 px-1.5 text-xs">{src.type}</span>
+            <button
+              disabled={busy}
+              onClick={() => act(() => api(`/sources/${src.id}`, { method: "PATCH", body: JSON.stringify({ enabled: !src.enabled }) }))}
+              className="rounded-lg border border-white/15 px-3 py-1"
+            >
+              {src.enabled ? "Matikan" : "Aktifkan"}
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => window.confirm(`Hapus sumber ${src.name}?`) && act(() => api(`/sources/${src.id}`, { method: "DELETE" }))}
+              className="px-2 text-zinc-500"
+              aria-label={`Hapus ${src.name}`}
+            >
+              🗑
+            </button>
+          </div>
+          <p className="mt-1 truncate text-xs text-zinc-500">{src.url}</p>
+          {src.lastError ? <p className="mt-1 text-xs text-red-300">✗ {src.lastError}</p> : null}
+        </div>
+      ))}
     </div>
   );
 }

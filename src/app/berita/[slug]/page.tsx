@@ -1,10 +1,10 @@
-/* eslint-disable @next/next/no-img-element -- images come from many external hosts */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import Markdown from "react-markdown";
 import { ArticleGrid } from "@/components/ArticleCard";
+import { SafeImage } from "@/components/SafeImage";
 import { categoryLabel } from "@/lib/categories";
 import { siteConfig } from "@/lib/config";
 import { formatDateTime, readingMinutes } from "@/lib/format";
@@ -78,7 +78,7 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
 
         {article.imageUrl ? (
           <figure className="mt-6">
-            <img src={article.imageUrl} alt={article.title} className="w-full rounded-xl border border-white/10" />
+            <SafeImage src={article.imageUrl} alt={article.title} className="aspect-video w-full rounded-xl border border-white/10 object-cover" />
             {article.imageCredit ? (
               <figcaption className="mt-2 text-xs text-zinc-500">Gambar: {article.imageCredit}</figcaption>
             ) : null}

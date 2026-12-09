@@ -1,5 +1,5 @@
-/* eslint-disable @next/next/no-img-element -- images come from many external hosts */
 import Link from "next/link";
+import { SafeImage } from "@/components/SafeImage";
 import { categoryLabel } from "@/lib/categories";
 import { formatDate } from "@/lib/format";
 import type { ArticleCard as Card } from "@/lib/queries";
@@ -10,7 +10,7 @@ export function ArticleCard({ article, large = false }: { article: Card; large?:
       <Link href={`/berita/${article.slug}`} className="block">
         <div className={`relative overflow-hidden bg-zinc-800 ${large ? "aspect-[16/8]" : "aspect-video"}`}>
           {article.imageUrl ? (
-            <img
+            <SafeImage
               src={article.imageUrl}
               alt=""
               loading={large ? "eager" : "lazy"}
