@@ -40,7 +40,7 @@ export const aiConfig = {
   /** Optional focus, e.g. "game mobile dan esports". Empty = all games. */
   focus: process.env.NEWS_FOCUS || "",
   /** Max articles written per collection run (keeps each run inside the function time limit). */
-  maxArticlesPerRun: int(process.env.MAX_ARTICLES_PER_RUN, 5),
+  maxArticlesPerRun: int(process.env.MAX_ARTICLES_PER_RUN, 10),
   /** Max raw items per source per run. */
   maxItemsPerSource: int(process.env.MAX_ITEMS_PER_SOURCE, 15),
   /** Only consider items newer than this many hours. */

@@ -134,7 +134,7 @@ Endpoint `/api/cron/collect` langsung menjawab `202` lalu menjalankan AI di lata
 
 ### Catatan paket gratis
 
-- **Gemini gratis** punya batas request per menit dan per hari. Dengan pengaturan default (5 artikel tiap 3 jam), batas itu biasanya cukup. Jika muncul error kuota di `/api/admin/runs`, kecilkan `MAX_ARTICLES_PER_RUN`. Data di paket gratis Gemini dapat dipakai Google untuk melatih model. Upgrade ke paket berbayar jika itu jadi masalah.
+- **Gemini gratis** punya batas request per menit dan per hari. Dengan pengaturan default (10 artikel per proses), batas itu biasanya cukup bila proses dijadwalkan tiap 3 jam. Jika dijadwalkan tiap jam, kebutuhan request jauh lebih besar dan model cadangan lebih sering dipakai. Jika muncul error kuota di `/api/admin/runs`, kecilkan `MAX_ARTICLES_PER_RUN`. Data di paket gratis Gemini dapat dipakai Google untuk melatih model. Upgrade ke paket berbayar jika itu jadi masalah.
 - Batas paket gratis setiap layanan bisa berubah. Cek halaman harga masing-masing.
 
 ## Iklan (Google AdSense)
@@ -163,7 +163,7 @@ Agar cepat disetujui: punya cukup banyak artikel (misalnya 20–30), edit artike
 | `AI_TRIAGE_MODEL` | `gemini-3.5-flash-lite` | Model pemilih berita (lebih murah) |
 | `ARTICLE_LANGUAGE` | `Bahasa Indonesia` | Bahasa artikel |
 | `NEWS_FOCUS` | (kosong) | Fokus berita, contoh `game mobile dan esports` |
-| `MAX_ARTICLES_PER_RUN` | `5` | Artikel per proses (5 × 8 kali sehari ≈ 40 kandidat per hari) |
+| `MAX_ARTICLES_PER_RUN` | `10` | Artikel per proses (10 × 8 kali sehari ≈ 80 artikel per hari) |
 | `ADMIN_WEBHOOK_URL` | (kosong) | Dipanggil saat ada artikel baru untuk review |
 
 ## Catatan hak cipta & SEO

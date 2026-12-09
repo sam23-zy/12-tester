@@ -45,7 +45,7 @@ export function fairShare<T extends { sourceId: number }>(items: T[], max: numbe
 }
 
 /** A run still marked "running" after this long is treated as dead. */
-const RUN_STALE_MINUTES = 20;
+const RUN_STALE_MINUTES = 45;
 
 /**
  * Runs started by this server process. The app runs as a single server (Render), so a run that
