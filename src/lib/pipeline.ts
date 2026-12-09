@@ -1,0 +1,277 @@
+import { and, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { db } from "@/db";
+import { articles, runs, sourceItems, sources, type Source } from "@/db/schema";
+import { triage, usedModel, writeArticle } from "./ai/writer";
+import { collectRss } from "./collector/rss";
+import { collectSteamApp, findSteamImage } from "./collector/steam";
+import { readArticlePage } from "./collector/page";
+import type { RawItem } from "./collector/types";
+import { adminConfig, aiConfig } from "./config";
+import { uniqueSlug } from "./slug";
+import { normalizeTag } from "./text";
+
+const RUN_LOCK_MINUTES = 10;
+
+async function collectSource(source: Source): Promise<RawItem[]> {
+  return source.type === "steam"
+    ? collectSteamApp(source.url)
+    : collectRss(source.url);
+}
+
+/**
+ * The full AI pipeline:
+ *  1. collect   — read every enabled source (RSS feeds, Steam news) and store new items
+ *  2. triage    — AI picks the most newsworthy items, skipping duplicates and topics already covered
+ *  3. write     — AI reads each picked source page and writes an original article
+ *  4. image     — official Steam art for the game when possible, else the source's image (credited)
+ *  5. review    — article is saved with status "pending" for the admin app to publish or reject
+ */
+export async function runPipeline(trigger: "cron" | "manual") {
+  // Simple lock so overlapping runs (cron + manual) don't write the same articles twice.
+  const running = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.status, "running"),
+        gte(runs.startedAt, new Date(Date.now() - RUN_LOCK_MINUTES * 60_000)),
+      ),
+    )
+    .get();
+  if (running) {
+    return { skipped: true as const, reason: "Masih ada proses yang berjalan.", runId: running.id };
+  }
+
+  const log: string[] = [];
+  const say = (msg: string) => {
+    log.push(`${new Date().toISOString()} ${msg}`);
+    console.log(`[pipeline] ${msg}`);
+  };
+
+  const run = await db
+    .insert(runs)
+    .values({ trigger, log: [], startedAt: new Date() })
+    .returning()
+    .get();
+
+  const stats = { fetchedItems: 0, newItems: 0, selectedItems: 0, generatedArticles: 0 };
+  const created: { id: number; title: string }[] = [];
+
+  try {
+    // ---- 1. collect ------------------------------------------------------
+    const enabled = await db.select().from(sources).where(eq(sources.enabled, true)).all();
+    say(`Membaca ${enabled.length} sumber...`);
+    const minDate = new Date(Date.now() - aiConfig.maxItemAgeHours * 3600_000);
+
+    const results = await Promise.allSettled(enabled.map((s) => collectSource(s)));
+    for (const [i, result] of results.entries()) {
+      const source = enabled[i];
+      if (result.status === "rejected") {
+        const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
+        say(`✗ ${source.name}: ${message}`);
+        await db
+          .update(sources)
+          .set({ lastError: message, lastFetchedAt: new Date(), updatedAt: new Date() })
+          .where(eq(sources.id, source.id));
+        continue;
+      }
+      const fresh = result.value
+        .filter((it) => !it.publishedAt || it.publishedAt >= minDate)
+        .slice(0, aiConfig.maxItemsPerSource);
+      stats.fetchedItems += fresh.length;
+
+      let added = 0;
+      for (const it of fresh) {
+        const inserted = await db
+          .insert(sourceItems)
+          .values({
+            sourceId: source.id,
+            url: it.url,
+            title: it.title,
+            summary: it.summary,
+            imageUrl: it.imageUrl,
+            publishedAt: it.publishedAt,
+          })
+          .onConflictDoNothing({ target: sourceItems.url })
+          .returning({ id: sourceItems.id })
+          .get();
+        if (inserted) added++;
+      }
+      stats.newItems += added;
+      say(`✓ ${source.name}: ${fresh.length} item, ${added} baru`);
+      await db
+        .update(sources)
+        .set({ lastError: null, lastFetchedAt: new Date(), updatedAt: new Date() })
+        .where(eq(sources.id, source.id));
+    }
+
+    // ---- 2. triage -------------------------------------------------------
+    const candidates = await db
+      .select({
+        id: sourceItems.id,
+        title: sourceItems.title,
+        summary: sourceItems.summary,
+        source: sources.name,
+      })
+      .from(sourceItems)
+      .innerJoin(sources, eq(sources.id, sourceItems.sourceId))
+      .where(
+        and(
+          eq(sourceItems.status, "new"),
+          or(isNull(sourceItems.publishedAt), gte(sourceItems.publishedAt, minDate)),
+        ),
+      )
+      .orderBy(desc(sourceItems.publishedAt), desc(sourceItems.id))
+      .limit(80)
+      .all();
+
+    // Old unpicked items are dropped so the queue doesn't grow forever.
+    await db
+      .update(sourceItems)
+      .set({ status: "skipped", note: "kedaluwarsa", updatedAt: new Date() })
+      .where(and(eq(sourceItems.status, "new"), lt(sourceItems.publishedAt, minDate)));
+
+    if (candidates.length === 0) {
+      say("Tidak ada berita baru untuk diproses.");
+    } else {
+      const recent = await db
+        .select({ title: articles.title })
+        .from(articles)
+        .where(inArray(articles.status, ["pending", "published"]))
+        .orderBy(desc(articles.createdAt))
+        .limit(60)
+        .all();
+
+      say(`AI memilih dari ${candidates.length} kandidat...`);
+      const picks = await triage(
+        candidates,
+        recent.map((r) => r.title),
+        aiConfig.maxArticlesPerRun,
+      );
+      stats.selectedItems = picks.length;
+      say(`AI memilih ${picks.length} berita.`);
+
+      const pickedIds = new Set(picks.map((p) => p.id));
+      const notPicked = candidates.filter((c) => !pickedIds.has(c.id)).map((c) => c.id);
+      if (notPicked.length) {
+        await db
+          .update(sourceItems)
+          .set({ status: "skipped", note: "tidak dipilih AI", updatedAt: new Date() })
+          .where(inArray(sourceItems.id, notPicked));
+      }
+
+      // ---- 3-5. write, image, save as pending ---------------------------
+      for (const pick of picks) {
+        const item = await db
+          .select({
+            id: sourceItems.id,
+            url: sourceItems.url,
+            title: sourceItems.title,
+            summary: sourceItems.summary,
+            imageUrl: sourceItems.imageUrl,
+            publishedAt: sourceItems.publishedAt,
+            sourceName: sources.name,
+            sourceType: sources.type,
+          })
+          .from(sourceItems)
+          .innerJoin(sources, eq(sources.id, sourceItems.sourceId))
+          .where(eq(sourceItems.id, pick.id))
+          .get();
+        if (!item) continue;
+
+        try {
+          const page =
+            item.sourceType === "rss"
+              ? await readArticlePage(item.url)
+              : { text: "", ogImage: null, siteName: null };
+          const written = await writeArticle({
+            title: item.title,
+            url: item.url,
+            sourceName: item.sourceName,
+            summary: item.summary,
+            pageText: page.text,
+            publishedAt: item.publishedAt,
+          });
+
+          let image: { url: string; credit: string } | null = null;
+          if (written.gameName) image = await findSteamImage(written.gameName);
+          if (!image) {
+            const fallback = item.imageUrl ?? page.ogImage;
+            if (fallback) image = { url: fallback, credit: item.sourceName };
+          }
+
+          const tags = [...new Set(written.tags.map(normalizeTag).filter(Boolean))];
+          const article = await db
+            .insert(articles)
+            .values({
+              sourceItemId: item.id,
+              slug: await uniqueSlug(written.title),
+              title: written.title.trim(),
+              excerpt: written.excerpt.trim(),
+              content: written.content.trim(),
+              category: written.category,
+              tags,
+              gameName: written.gameName,
+              imageUrl: image?.url ?? null,
+              imageCredit: image?.credit ?? null,
+              sourceName: item.sourceName,
+              sourceUrl: item.url,
+              seoTitle: written.seoTitle,
+              seoDescription: written.seoDescription,
+              score: pick.score,
+              status: "pending",
+              aiModel: usedModel(),
+            })
+            .returning({ id: articles.id, title: articles.title })
+            .get();
+
+          await db
+            .update(sourceItems)
+            .set({ status: "processed", note: null, updatedAt: new Date() })
+            .where(eq(sourceItems.id, item.id));
+          created.push(article);
+          stats.generatedArticles++;
+          say(`✎ Artikel #${article.id}: ${article.title}`);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          say(`✗ Gagal menulis "${item.title}": ${message}`);
+          await db
+            .update(sourceItems)
+            .set({ status: "failed", note: message.slice(0, 500), updatedAt: new Date() })
+            .where(eq(sourceItems.id, item.id));
+        }
+      }
+    }
+
+    say(`Selesai: ${stats.generatedArticles} artikel baru menunggu review.`);
+    await db
+      .update(runs)
+      .set({ ...stats, status: "success", log, finishedAt: new Date() })
+      .where(eq(runs.id, run.id));
+
+    if (created.length) await notifyAdmin(run.id, created);
+    return { skipped: false as const, runId: run.id, ...stats, articles: created };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    say(`✗ Error: ${message}`);
+    await db
+      .update(runs)
+      .set({ ...stats, status: "error", error: message, log, finishedAt: new Date() })
+      .where(eq(runs.id, run.id));
+    throw err;
+  }
+}
+
+async function notifyAdmin(runId: number, created: { id: number; title: string }[]) {
+  if (!adminConfig.webhookUrl) return;
+  try {
+    await fetch(adminConfig.webhookUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event: "articles.pending", runId, count: created.length, articles: created }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch (err) {
+    console.error("[pipeline] webhook gagal", err);
+  }
+}

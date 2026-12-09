@@ -1,0 +1,270 @@
+# Admin API — panduan untuk aplikasi admin
+
+Semua endpoint admin ada di `https://DOMAIN-ANDA/api/admin/...`.
+
+## Autentikasi
+
+Kirim API key di setiap request:
+
+```
+Authorization: Bearer <ADMIN_API_KEY>
+```
+
+(`X-API-Key: <ADMIN_API_KEY>` juga diterima.) `ADMIN_API_KEY` diset di environment server, minimal 16 karakter (disarankan 64, buat dengan `openssl rand -hex 32`).
+
+> Simpan key di penyimpanan aman aplikasi (Android Keystore / iOS Keychain / flutter_secure_storage). Jangan tulis key langsung di kode yang di-commit.
+
+## Format respons
+
+Berhasil:
+
+```json
+{ "ok": true, "data": ... }
+```
+
+Gagal (status HTTP 4xx/5xx):
+
+```json
+{ "ok": false, "error": "Pesan untuk ditampilkan", "details": { "fieldErrors": { "title": ["..."] } } }
+```
+
+| Status | Arti |
+|---|---|
+| 400 | Data/parameter tidak valid (lihat `details`) |
+| 401 | API key salah |
+| 404 | Tidak ditemukan |
+| 409 | Slug sudah dipakai |
+| 503 | Server belum dikonfigurasi (misalnya `ADMIN_API_KEY` belum diset) |
+
+Tanggal dikirim sebagai string ISO 8601 (UTC), contoh `"2026-12-09T16:50:24.904Z"`.
+
+## Objek Article
+
+```json
+{
+  "id": 3,
+  "slug": "starfall-odyssey-rilis-12-maret-2027",
+  "title": "Starfall Odyssey Rilis 12 Maret 2027",
+  "excerpt": "Ringkasan 1-2 kalimat",
+  "content": "Isi artikel dalam **Markdown**\n\n## Subjudul\n...",
+  "category": "rilis",
+  "tags": ["starfall-odyssey", "rpg", "pc"],
+  "gameName": "Starfall Odyssey",
+  "imageUrl": "https://...jpg",
+  "imageCredit": "Starfall Odyssey / Steam",
+  "sourceName": "PC Gamer",
+  "sourceUrl": "https://www.pcgamer.com/...",
+  "seoTitle": "...",
+  "seoDescription": "...",
+  "score": 8,
+  "status": "pending",
+  "aiModel": "anthropic/claude-sonnet-5.5",
+  "rejectReason": null,
+  "publishedAt": null,
+  "createdAt": "2026-12-09T16:50:12.000Z",
+  "updatedAt": "2026-12-09T16:50:12.000Z",
+  "sourceItemId": 1
+}
+```
+
+- `status`: `pending` (menunggu review), `published` (tayang di website), `rejected` (ditolak), `draft` (disimpan, tidak tayang)
+- `category`: `rilis`, `update`, `esports`, `mobile`, `pc`, `konsol`, `industri`, `review`
+- `score`: penilaian AI 1–10 seberapa penting beritanya. Gunakan `sort=score` untuk menampilkan yang terpenting dulu.
+- `content` berformat Markdown. Untuk pratinjau di aplikasi, pakai library Markdown (misalnya `flutter_markdown`, `Markwon` di Android).
+
+---
+
+## Artikel
+
+### Daftar artikel
+`GET /api/admin/articles`
+
+| Query | Contoh | Keterangan |
+|---|---|---|
+| `status` | `pending` | Filter status (kosong = semua) |
+| `category` | `esports` | Filter kategori |
+| `q` | `elden` | Cari di judul/ringkasan |
+| `sort` | `newest` / `score` | Urutan |
+| `page` | `1` | Halaman |
+| `limit` | `20` | Maks 100 |
+
+Respons `data`:
+
+```json
+{ "items": [Article, ...], "page": 1, "limit": 20, "total": 42, "totalPages": 3 }
+```
+
+Antrean review: `GET /api/admin/articles?status=pending&sort=score`
+
+### Detail artikel
+`GET /api/admin/articles/:id` → `Article`
+
+### Edit artikel
+`PATCH /api/admin/articles/:id` (JSON, kirim hanya field yang diubah)
+
+```json
+{
+  "title": "Judul baru",
+  "excerpt": "...",
+  "content": "Markdown...",
+  "category": "pc",
+  "tags": ["elden-ring", "dlc"],
+  "imageUrl": "https://...",
+  "imageCredit": "Bandai Namco",
+  "seoTitle": "...",
+  "seoDescription": "...",
+  "slug": "url-kustom"
+}
+```
+
+Jika artikel belum pernah terbit dan `title` diubah, slug (URL) otomatis mengikuti judul baru. Jika artikel sudah tayang, perubahan langsung terlihat di website.
+
+### Publish (tayang di website)
+`POST /api/admin/articles/:id/publish` → `Article` + `url`
+
+Artikel langsung muncul di beranda, halaman kategori, tag, sitemap dan RSS.
+
+### Tolak
+`POST /api/admin/articles/:id/reject` dengan body opsional `{ "reason": "berita sudah lama" }`
+
+### Tarik dari website
+`POST /api/admin/articles/:id/unpublish` → status jadi `draft`. Bisa di-publish lagi kapan saja.
+
+### Hapus
+`DELETE /api/admin/articles/:id`
+
+### Tulis artikel manual
+`POST /api/admin/articles`
+
+```json
+{
+  "title": "...", "excerpt": "...", "content": "Markdown, minimal 50 karakter",
+  "category": "industri", "tags": ["..."],
+  "imageUrl": null, "status": "draft"
+}
+```
+
+`status` bisa `draft`, `pending` atau `published`.
+
+---
+
+## Gambar
+
+### Upload gambar
+`POST /api/admin/upload` (multipart/form-data, field `file`, JPG/PNG/WEBP/GIF, maks 4 MB) → `{ "url": "https://..." }`
+
+Lalu pasang ke artikel: `PATCH /api/admin/articles/:id` dengan `{ "imageUrl": "<url>" }`.
+
+---
+
+## Pengumpul berita AI
+
+### Jalankan sekarang
+`POST /api/admin/collect`
+
+Bisa memakan waktu 1–3 menit. Atur timeout request di aplikasi minimal 300 detik. Respons:
+
+```json
+{ "skipped": false, "runId": 12, "fetchedItems": 85, "newItems": 23, "selectedItems": 5, "generatedArticles": 5,
+  "articles": [{ "id": 40, "title": "..." }] }
+```
+
+Jika ada proses lain yang masih berjalan: `{ "skipped": true, "reason": "...", "runId": 11 }`.
+
+### Riwayat proses dan log
+`GET /api/admin/runs?limit=20`. Tiap run memiliki `status`, jumlah item, `log` (array baris teks) dan `error`.
+
+### Berita mentah yang dikumpulkan
+`GET /api/admin/items?status=skipped&limit=50`. Status: `new`, `skipped` (tidak dipilih AI / kedaluwarsa), `processed` (sudah jadi artikel), `failed` (lihat `note`).
+
+### Statistik dashboard
+`GET /api/admin/stats`
+
+```json
+{ "byStatus": { "pending": 4, "published": 120, "rejected": 9, "draft": 1 }, "publishedToday": 6, "lastRun": Run }
+```
+
+---
+
+## Sumber berita
+
+### Daftar sumber
+`GET /api/admin/sources`
+
+### Tambah sumber
+`POST /api/admin/sources`
+
+RSS feed:
+```json
+{ "name": "IGN", "type": "rss", "url": "https://feeds.feedburner.com/ign/games-all" }
+```
+Berita resmi game di Steam (isi `url` dengan Steam app id, angka di URL toko Steam):
+```json
+{ "name": "Elden Ring", "type": "steam", "url": "1245620" }
+```
+
+### Ubah / matikan sumber
+`PATCH /api/admin/sources/:id` contoh `{ "enabled": false }`. `lastError` menunjukkan error terakhir saat membaca sumber.
+
+### Hapus sumber
+`DELETE /api/admin/sources/:id`
+
+---
+
+## Notifikasi ke aplikasi admin (opsional)
+
+Isi `ADMIN_WEBHOOK_URL` di server. Setiap kali ada artikel baru menunggu review, server mengirim:
+
+```
+POST <ADMIN_WEBHOOK_URL>
+{ "event": "articles.pending", "runId": 12, "count": 5, "articles": [{ "id": 40, "title": "..." }] }
+```
+
+Gunakan untuk mengirim push notification (misalnya lewat Firebase Cloud Messaging di backend kecil atau Cloud Function).
+
+---
+
+## API publik (tanpa key)
+
+Untuk aplikasi pembaca, jika nanti dibuat:
+
+- `GET /api/articles?page=1&category=pc&tag=elden-ring` → artikel yang sudah terbit
+- `GET /api/articles/:slug` → satu artikel terbit
+- `GET /feed.xml` → RSS
+- `GET /api/health` → cek server & database
+
+---
+
+## Contoh (JavaScript / React Native)
+
+```js
+const API = "https://domain-anda.com/api/admin";
+const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
+
+// Antrean review
+const res = await fetch(`${API}/articles?status=pending&sort=score`, { headers });
+const { ok, data, error } = await res.json();
+
+// Publish
+await fetch(`${API}/articles/${id}/publish`, { method: "POST", headers });
+
+// Upload gambar
+const form = new FormData();
+form.append("file", { uri: localUri, name: "cover.jpg", type: "image/jpeg" });
+const up = await fetch(`${API}/upload`, { method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form });
+```
+
+## Contoh (Flutter / Dart)
+
+```dart
+final api = 'https://domain-anda.com/api/admin';
+final headers = {'Authorization': 'Bearer $apiKey', 'Content-Type': 'application/json'};
+
+final res = await http.get(Uri.parse('$api/articles?status=pending&sort=score'), headers: headers);
+final body = jsonDecode(res.body);
+if (body['ok'] == true) {
+  final items = body['data']['items'] as List;
+}
+
+await http.post(Uri.parse('$api/articles/$id/publish'), headers: headers);
+```
