@@ -3,11 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import Markdown from "react-markdown";
-import { AdSlot } from "@/components/Ads";
+import { AdView } from "@/components/Ads";
 import { ArticleGrid, SectionTitle } from "@/components/ArticleCard";
 import { CategoryTag } from "@/components/Category";
 import { SafeImage } from "@/components/SafeImage";
-import { adsConfig } from "@/lib/ads";
+import { type AdUnit, getPublicAds } from "@/lib/ads-settings";
 import { siteConfig } from "@/lib/config";
 import { formatDateTime, readingMinutes } from "@/lib/format";
 import { getArticleBySlug, getRelatedArticles } from "@/lib/queries";
@@ -44,7 +44,7 @@ export default function ArticlePage({ params }: PageProps<"/berita/[slug]">) {
 async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params">) {
   const article = await getArticleBySlug((await params).slug);
   if (!article) notFound();
-  const related = await getRelatedArticles(article.id, article.category);
+  const [related, ads] = await Promise.all([getRelatedArticles(article.id, article.category), getPublicAds()]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -91,8 +91,8 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
           </figure>
         ) : null}
 
-        <ArticleText content={article.content} />
-        <AdSlot client={adsConfig.client} slot={adsConfig.slots.article} test={adsConfig.test} className="mt-10" />
+        <ArticleText content={article.content} ad={ads.articleMiddle} />
+        <AdView unit={ads.articleEnd} className="mt-10" />
 
         {article.sourceUrl ? (
           <aside className="mt-10 rounded-2xl bg-surface p-5 text-sm">
@@ -141,12 +141,10 @@ const markdownComponents = {
   img: () => null,
 };
 
-/** Article body. Long articles get one ad between paragraphs, after the third block (also in test mode). */
-function ArticleText({ content }: { content: string }) {
+/** Article body. Long articles get one ad between paragraphs, after the third block. */
+function ArticleText({ content, ad }: { content: string; ad: AdUnit | null }) {
   const blocks = content.split(/\n{2,}/);
-  const slot = adsConfig.slots.article;
-  const showAd = (adsConfig.client && slot) || adsConfig.test;
-  if (!showAd || blocks.length < 7) {
+  if (!ad || blocks.length < 7) {
     return (
       <div className="prose-article mt-8">
         <Markdown components={markdownComponents}>{content}</Markdown>
@@ -161,7 +159,7 @@ function ArticleText({ content }: { content: string }) {
       <div className="prose-article mt-8">
         <Markdown components={markdownComponents}>{blocks.slice(0, cut).join("\n\n")}</Markdown>
       </div>
-      <AdSlot client={adsConfig.client} slot={slot} test={adsConfig.test} className="my-8" />
+      <AdView unit={ad} className="my-8" />
       <div className="prose-article">
         <Markdown components={markdownComponents}>{blocks.slice(cut).join("\n\n")}</Markdown>
       </div>

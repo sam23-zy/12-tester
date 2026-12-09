@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { Suspense } from "react";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { adsConfig, adsEnabled } from "@/lib/ads";
+import { getPublicAds } from "@/lib/ads-settings";
 
 // Lets AdSense verify the site when it is added in the AdSense dashboard.
 export const metadata: Metadata = adsEnabled ? { other: { "google-adsense-account": adsConfig.client } } : {};
@@ -18,9 +20,18 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
           crossOrigin="anonymous"
         />
       ) : null}
+      <Suspense fallback={null}>
+        <SocialBar />
+      </Suspense>
       <Header />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-12 sm:px-6 sm:pt-8">{children}</main>
       <Footer />
     </>
   );
+}
+
+/** Floating ad format (such as an Adsterra Social Bar) set on the admin page. */
+async function SocialBar() {
+  const { socialBar } = await getPublicAds();
+  return socialBar ? <Script src={socialBar} strategy="lazyOnload" /> : null;
 }

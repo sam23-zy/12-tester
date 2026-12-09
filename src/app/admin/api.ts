@@ -24,6 +24,15 @@ export type Article = {
   publishedAt: string | null;
 };
 
+export type AdsSettings = {
+  test: boolean;
+  home: string;
+  articleMiddle: string;
+  articleEnd: string;
+  socialBar: string;
+  adsTxt: string;
+};
+
 export type Run = {
   id: number;
   trigger: string;

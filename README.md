@@ -137,11 +137,30 @@ Endpoint `/api/cron/collect` langsung menjawab `202` lalu menjalankan AI di lata
 - **Gemini gratis** punya batas request per menit dan per hari. Dengan pengaturan default (10 artikel per proses), batas itu biasanya cukup bila proses dijadwalkan tiap 3 jam. Jika dijadwalkan tiap jam, kebutuhan request jauh lebih besar dan model cadangan lebih sering dipakai. Jika muncul error kuota di `/api/admin/runs`, kecilkan `MAX_ARTICLES_PER_RUN`. Data di paket gratis Gemini dapat dipakai Google untuk melatih model. Upgrade ke paket berbayar jika itu jadi masalah.
 - Batas paket gratis setiap layanan bisa berubah. Cek halaman harga masing-masing.
 
+## Iklan dari halaman admin (Adsterra)
+
+Buka `/admin` → **Iklan**, lalu tempel kode iklan dari Adsterra (atau jaringan serupa yang memakai kode `<script>`). Perubahan langsung tampil di website tanpa deploy ulang.
+
+| Kolom | Letak | Format yang cocok |
+|---|---|---|
+| Beranda | Di bawah berita utama | Native Banner, Banner 300×250 atau 728×90 |
+| Tengah artikel | Di antara paragraf artikel panjang | Native Banner atau Banner 300×250 |
+| Akhir artikel | Setelah isi artikel | Native Banner atau Banner 300×250 |
+| Social Bar | Mengambang, semua halaman publik | Social Bar (opsional) |
+
+- Halaman admin membaca kodenya dan menunjukkan formatnya (misalnya "Banner 300×250"). Kode yang tidak dikenali ditolak saat disimpan.
+- Setiap banner dimuat di bingkainya sendiri, jadi beberapa banner di satu halaman tidak saling bentrok. Banner yang lebih lebar dari layar HP diperkecil otomatis.
+- **Mode uji** di halaman yang sama menampilkan kotak contoh di tempat iklan yang masih kosong. Matikan sebelum situs ditinjau.
+- **Baris ads.txt tambahan** ditampilkan di `/ads.txt` jika jaringan iklan memintanya.
+- Popunder sengaja tidak disediakan: mengganggu pembaca dan bisa merugikan peringkat di Google.
+
+Kode dari halaman admin didahulukan. Tempat iklan yang kosong di admin memakai unit AdSense dari environment (bagian berikut), jika ada.
+
 ## Iklan (Google AdSense)
 
 Iklan mati sampai `NEXT_PUBLIC_ADSENSE_CLIENT` diisi. Iklan hanya tampil di website publik, tidak di `/admin`.
 
-**Mode uji.** Isi `NEXT_PUBLIC_ADS_TEST=1` lalu deploy ulang untuk melihat letak iklan sebelum AdSense disetujui: setiap tempat iklan yang belum punya ID unit menampilkan kotak "Tempat iklan (mode uji)" (di beranda, di tengah artikel panjang, dan di akhir artikel). Unit iklan yang sudah punya ID diminta sebagai iklan uji (`data-adtest="on"`): tidak menghasilkan uang dan klik tidak dihitung, jadi aman diklik sendiri. **Kosongkan lagi setelah disetujui**, karena selama mode uji menyala iklan tidak menghasilkan uang.
+**Mode uji.** Nyalakan di `/admin` → **Iklan**, atau isi `NEXT_PUBLIC_ADS_TEST=1` lalu deploy ulang, untuk melihat letak iklan sebelum AdSense disetujui: setiap tempat iklan yang belum punya ID unit menampilkan kotak "Tempat iklan (mode uji)" (di beranda, di tengah artikel panjang, dan di akhir artikel). Unit iklan yang sudah punya ID diminta sebagai iklan uji (`data-adtest="on"`): tidak menghasilkan uang dan klik tidak dihitung, jadi aman diklik sendiri. **Kosongkan lagi setelah disetujui**, karena selama mode uji menyala iklan tidak menghasilkan uang.
 
 1. **Pakai domain sendiri dulu.** AdSense hanya menerima domain utama yang Anda miliki (misalnya `gameinfo.my.id`), bukan subdomain `*.onrender.com`. Beli domain, lalu di Render buka **Settings → Custom Domains** dan ikuti petunjuk DNS-nya. Isi `NEXT_PUBLIC_SITE_URL` dengan domain baru, lalu tambahkan domain itu juga di Google Search Console.
 2. **Daftar** di [adsense.google.com](https://adsense.google.com), lalu tambahkan domain Anda.

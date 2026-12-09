@@ -226,11 +226,36 @@ Artikel dari AI bisa langsung tayang tanpa review jika memenuhi **semua** syarat
 | `maxPerDay` | Maksimal artikel terbit otomatis per hari (WIB). `0` = tanpa batas. |
 
 ### Ubah pengaturan
-`PATCH /api/admin/settings` hanya mengubah field yang dikirim:
+`PATCH /api/admin/settings` hanya mengubah grup dan field yang dikirim (`autoPublish` dan/atau `ads`), lalu mengembalikan keduanya:
 
 ```json
 { "autoPublish": { "enabled": true, "minScore": 7, "categories": ["rilis", "update"] } }
 ```
+
+### Iklan
+`GET /api/admin/settings` juga mengembalikan `ads`:
+
+```json
+{
+  "ads": {
+    "test": false,
+    "home": "<script ...>...</script>",
+    "articleMiddle": "",
+    "articleEnd": "",
+    "socialBar": "",
+    "adsTxt": ""
+  }
+}
+```
+
+| Field | Arti |
+|---|---|
+| `test` | Mode uji: tempat iklan yang kosong menampilkan kotak contoh. |
+| `home`, `articleMiddle`, `articleEnd` | Kode iklan (Adsterra Banner atau Native Banner) untuk beranda, tengah artikel, dan akhir artikel. Kosong = tanpa iklan. |
+| `socialBar` | Kode satu skrip yang dimuat di semua halaman publik, seperti Social Bar. |
+| `adsTxt` | Baris tambahan untuk `/ads.txt`. |
+
+Ubah dengan `PATCH /api/admin/settings` `{ "ads": { "home": "<script ...>" } }`. Kode yang tidak dikenali ditolak dengan `400` dan pesan yang menyebut kolomnya. Website langsung memakai pengaturan baru.
 
 ### Terapkan ke antrean sekarang
 `POST /api/admin/settings/apply?dryRun=1` mengecek artikel `pending` dengan aturan tersimpan tanpa menerbitkan apa pun (saklar `enabled` diabaikan di sini). Tanpa `dryRun`, artikel yang lolos langsung terbit.

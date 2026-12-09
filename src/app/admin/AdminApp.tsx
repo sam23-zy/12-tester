@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import { type Api, type Article, type AutoPublishSettings, type Run, type Stats, errorText, useApi } from "./api";
+import { AdsView } from "./AdsView";
 import { ArticlesView } from "./ArticlesView";
 import { Editor } from "./Editor";
 import { Icon, type IconName } from "./icons";
@@ -13,11 +14,12 @@ import { Button, Notice, inputClass } from "./ui";
 
 const KEY_STORAGE = "gameinfo-admin-key";
 
-type Section = "artikel" | "log" | "sumber" | "pengaturan";
+type Section = "artikel" | "log" | "sumber" | "iklan" | "pengaturan";
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
   { id: "artikel", label: "Artikel", icon: "articles" },
   { id: "log", label: "Log AI", icon: "log" },
   { id: "sumber", label: "Sumber", icon: "sources" },
+  { id: "iklan", label: "Iklan", icon: "ads" },
   { id: "pengaturan", label: "Pengaturan", icon: "settings" },
 ];
 const isSection = (v: string): v is Section => SECTIONS.some((s) => s.id === v);
@@ -293,6 +295,8 @@ function Dashboard({ apiKey, siteName, onLogout }: { apiKey: string; siteName: s
             <RunsView api={api} version={version} />
           ) : section === "sumber" ? (
             <SourcesView api={api} />
+          ) : section === "iklan" ? (
+            <AdsView api={api} />
           ) : (
             <SettingsView
               api={api}
@@ -311,7 +315,7 @@ function Dashboard({ apiKey, siteName, onLogout }: { apiKey: string; siteName: s
       {!selected ? (
         <nav
           aria-label="Menu admin"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           {SECTIONS.map((s) => (
             <button
@@ -320,7 +324,7 @@ function Dashboard({ apiKey, siteName, onLogout }: { apiKey: string; siteName: s
               aria-current={section === s.id ? "page" : undefined}
               className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${section === s.id ? "text-ink" : "text-muted"}`}
             >
-              <span className={`rounded-full px-4 py-1 ${section === s.id ? "bg-[#dde2ea]" : ""}`}>
+              <span className={`rounded-full px-3 py-1 ${section === s.id ? "bg-[#dde2ea]" : ""}`}>
                 <Icon name={s.icon} />
               </span>
               {s.label}

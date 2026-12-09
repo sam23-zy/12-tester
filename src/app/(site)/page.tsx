@@ -8,9 +8,9 @@ import {
   LeadStory,
   SectionTitle,
 } from "@/components/ArticleCard";
-import { AdSlot } from "@/components/Ads";
+import { AdView } from "@/components/Ads";
 import { Pagination, pageFromSearch } from "@/components/Pagination";
-import { adsConfig } from "@/lib/ads";
+import { getPublicAds } from "@/lib/ads-settings";
 import { getLatestArticles, getPopularTags } from "@/lib/queries";
 
 export default function HomePage({ searchParams }: PageProps<"/">) {
@@ -40,7 +40,7 @@ function HomeSkeleton() {
 
 async function Latest({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const page = pageFromSearch((await searchParams).page);
-  const { items, totalPages } = await getLatestArticles({ page });
+  const [{ items, totalPages }, ads] = await Promise.all([getLatestArticles({ page }), getPublicAds()]);
   if (items.length === 0) {
     return page === 1 ? (
       <div className="rounded-2xl border-2 border-dashed border-line p-12 text-center text-muted">
@@ -74,7 +74,7 @@ async function Latest({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
           <LatestList items={side} />
         </div>
       </div>
-      <AdSlot client={adsConfig.client} slot={adsConfig.slots.home} test={adsConfig.test} />
+      <AdView unit={ads.home} />
       {rest.length ? (
         <section>
           <SectionTitle>Berita lainnya</SectionTitle>
