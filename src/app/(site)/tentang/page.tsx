@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Tentang Kami" };
 export default function AboutPage() {
   return (
     <div className="prose-article mx-auto max-w-3xl">
-      <h1 className="text-3xl font-black text-white">Tentang {siteConfig.name}</h1>
+      <h1 className="font-wide text-3xl font-extrabold text-ink sm:text-4xl">Tentang {siteConfig.name}</h1>
       <p>
         {siteConfig.name} menyajikan berita game terbaru: rilis game, update dan patch, esports, serta
         kabar industri game untuk PC, konsol dan mobile.

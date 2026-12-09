@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { and, count, desc, eq, like, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, like, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { ARTICLE_STATUSES, articles, type Article } from "@/db/schema";
@@ -8,11 +8,17 @@ import { CATEGORY_SLUGS } from "./categories";
 import { ARTICLES_TAG, articleTag } from "./cache-tags";
 import { uniqueSlug } from "./slug";
 import { normalizeTag, slugify } from "./text";
+import { startOfTodayWib } from "./time";
 
 /** Makes the public website show changes immediately (no stale page after publishing). */
 export function refreshSite(article?: Pick<Article, "slug">) {
-  revalidateTag(ARTICLES_TAG, { expire: 0 });
-  if (article) revalidateTag(articleTag(article.slug), { expire: 0 });
+  try {
+    revalidateTag(ARTICLES_TAG, { expire: 0 });
+    if (article) revalidateTag(articleTag(article.slug), { expire: 0 });
+  } catch (err) {
+    // Outside a Next.js request (e.g. `npm run collect`) there is no cache to refresh.
+    console.warn("[articles] cache tidak diperbarui:", err instanceof Error ? err.message : err);
+  }
 }
 
 export const listQuerySchema = z.object({
@@ -114,7 +120,7 @@ export async function updateArticle(id: number, input: z.infer<typeof updateArti
 export async function setStatus(
   id: number,
   status: "published" | "rejected" | "draft" | "pending",
-  extra: { rejectReason?: string | null } = {},
+  extra: { rejectReason?: string | null; publishedBy?: "admin" | "auto" } = {},
 ) {
   const current = await getArticle(id);
   const updated = await db
@@ -126,6 +132,8 @@ export async function setStatus(
       // Keep the first publish date when re-publishing.
       publishedAt:
         status === "published" ? (current.publishedAt ?? new Date()) : current.publishedAt,
+      publishedBy:
+        status === "published" ? (extra.publishedBy ?? "admin") : current.publishedBy,
     })
     .where(eq(articles.id, id))
     .returning()
@@ -164,6 +172,7 @@ export async function createArticle(input: z.infer<typeof createArticleSchema>) 
       tags: [...new Set(input.tags.map(normalizeTag).filter(Boolean))],
       aiModel: null,
       publishedAt: input.status === "published" ? new Date() : null,
+      publishedBy: input.status === "published" ? "admin" : null,
     })
     .returning()
     .get();
@@ -182,15 +191,13 @@ export async function articleStats() {
     number
   >;
   for (const r of rows) byStatus[r.status] = r.total;
-  const [{ today }] = await db
-    .select({ today: count() })
+  const [{ today, autoToday }] = await db
+    .select({
+      today: count(),
+      autoToday: sql<number>`coalesce(sum(case when ${articles.publishedBy} = 'auto' then 1 else 0 end), 0)`,
+    })
     .from(articles)
-    .where(
-      and(
-        eq(articles.status, "published"),
-        sql`${articles.publishedAt} >= ${new Date(new Date().setHours(0, 0, 0, 0)).getTime()}`,
-      ),
-    )
+    .where(and(eq(articles.status, "published"), gte(articles.publishedAt, startOfTodayWib())))
     .all();
-  return { byStatus, publishedToday: today };
+  return { byStatus, publishedToday: today, autoPublishedToday: Number(autoToday) };
 }

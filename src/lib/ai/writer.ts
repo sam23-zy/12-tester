@@ -74,7 +74,7 @@ export async function triage(
   if (MOCK) {
     return candidates
       .slice(0, limit)
-      .map((c) => ({ id: c.id, score: 5, reason: "mock" }));
+      .map((c) => ({ id: c.id, score: 4 + (mockHash(c.title) % 7), reason: "mock" }));
   }
 
   const list = candidates
@@ -201,13 +201,26 @@ export async function writeArticle(input: WriteInput): Promise<WrittenArticle> {
   return output;
 }
 
+/** Stable small number from a string, so mock output varies per item but not per run. */
+function mockHash(text: string) {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+
 function mockArticle(input: WriteInput): WrittenArticle {
   const base = input.summary || input.pageText || input.title;
+  const filler =
+    "Paragraf ini adalah teks contoh untuk menguji tampilan dan aturan panjang artikel. " +
+    "Isinya tidak berarti apa-apa, tetapi panjangnya mirip artikel berita sungguhan. ";
+  const long = mockHash(input.title) % 4 !== 0; // most mock articles are long enough to auto-publish
   return {
     title: `[MOCK] ${input.title}`.slice(0, 90),
     excerpt: base.slice(0, 180),
-    content: `Ini artikel contoh (AI_MOCK=1) dari **${input.sourceName}**.\n\n## Ringkasan\n\n${base}\n\n## Apa artinya bagi pemain\n\nArtikel ini dibuat tanpa AI untuk menguji alur kerja.`,
-    category: "pc",
+    content:
+      `Ini artikel contoh (AI_MOCK=1) dari **${input.sourceName}**.\n\n## Ringkasan\n\n${base}\n\n` +
+      `## Apa artinya bagi pemain\n\n${long ? filler.repeat(8) : "Artikel ini dibuat tanpa AI untuk menguji alur kerja."}`,
+    category: CATEGORY_SLUGS[mockHash(input.title) % CATEGORY_SLUGS.length],
     tags: ["mock", input.sourceName],
     gameName: null,
     seoTitle: input.title.slice(0, 60),

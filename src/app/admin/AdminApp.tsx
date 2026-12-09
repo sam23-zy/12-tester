@@ -1,86 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Markdown from "react-markdown";
-import { SafeImage } from "@/components/SafeImage";
-import { CATEGORIES, categoryLabel } from "@/lib/categories";
-
-type Status = "pending" | "published" | "rejected" | "draft";
-
-type Article = {
-  id: number;
-  slug: string;
-  title: string;
-  excerpt: string;
-  content: string;
-  category: string;
-  tags: string[];
-  imageUrl: string | null;
-  imageCredit: string | null;
-  sourceName: string | null;
-  sourceUrl: string | null;
-  score: number | null;
-  status: Status;
-  rejectReason: string | null;
-  createdAt: string;
-  publishedAt: string | null;
-};
-
-type Run = {
-  id: number;
-  trigger: string;
-  status: string;
-  fetchedItems: number;
-  newItems: number;
-  generatedArticles: number;
-  log: string[];
-  error: string | null;
-  startedAt: string;
-};
-
-type Source = {
-  id: number;
-  name: string;
-  type: "rss" | "steam";
-  url: string;
-  enabled: boolean;
-  lastFetchedAt: string | null;
-  lastError: string | null;
-};
-
-type Stats = { byStatus: Record<Status, number>; publishedToday: number; lastRun: Run | null };
+import { LogoMark } from "@/components/Logo";
+import { type Api, type Article, type AutoPublishSettings, type Run, type Stats, errorText, useApi } from "./api";
+import { ArticlesView } from "./ArticlesView";
+import { Editor } from "./Editor";
+import { Icon, type IconName } from "./icons";
+import { RunsView } from "./RunsView";
+import { SettingsView } from "./SettingsView";
+import { SourcesView } from "./SourcesView";
+import { Button, Notice, inputClass } from "./ui";
 
 const KEY_STORAGE = "gameinfo-admin-key";
-const TABS: { status: Status; label: string }[] = [
-  { status: "pending", label: "Menunggu" },
-  { status: "published", label: "Terbit" },
-  { status: "draft", label: "Draft" },
-  { status: "rejected", label: "Ditolak" },
+
+type Section = "artikel" | "log" | "sumber" | "pengaturan";
+const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
+  { id: "artikel", label: "Artikel", icon: "articles" },
+  { id: "log", label: "Log AI", icon: "log" },
+  { id: "sumber", label: "Sumber", icon: "sources" },
+  { id: "pengaturan", label: "Pengaturan", icon: "settings" },
 ];
+const isSection = (v: string): v is Section => SECTIONS.some((s) => s.id === v);
 
-class ApiFail extends Error {}
+export type Message = { text: string; tone?: "info" | "error" | "good" };
 
-function useApi(apiKey: string | null) {
-  return useCallback(
-    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
-      const headers = new Headers(init.headers);
-      headers.set("Authorization", `Bearer ${apiKey}`);
-      if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
-      const res = await fetch(`/api/admin${path}`, { ...init, headers });
-      const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-      if (!json.ok) throw new ApiFail(json.error || "Gagal");
-      return json.data as T;
-    },
-    [apiKey],
-  );
-}
-
-const fmt = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
-    : "";
-
-export function AdminApp() {
+export function AdminApp({ siteName }: { siteName: string }) {
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -91,10 +35,16 @@ export function AdminApp() {
     setReady(true);
   }, []);
 
+  const logout = useCallback(() => {
+    localStorage.removeItem(KEY_STORAGE);
+    setApiKey(null);
+  }, []);
+
   if (!ready) return null;
   if (!apiKey) {
     return (
       <Login
+        siteName={siteName}
         onLogin={(k) => {
           localStorage.setItem(KEY_STORAGE, k);
           setApiKey(k);
@@ -102,18 +52,10 @@ export function AdminApp() {
       />
     );
   }
-  return (
-    <Dashboard
-      apiKey={apiKey}
-      onLogout={() => {
-        localStorage.removeItem(KEY_STORAGE);
-        setApiKey(null);
-      }}
-    />
-  );
+  return <Dashboard apiKey={apiKey} siteName={siteName} onLogout={logout} />;
 }
 
-function Login({ onLogin }: { onLogin: (key: string) => void }) {
+function Login({ siteName, onLogin }: { siteName: string; onLogin: (key: string) => void }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -127,75 +69,87 @@ function Login({ onLogin }: { onLogin: (key: string) => void }) {
       await api("/stats");
       onLogin(key.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto mt-10 flex max-w-sm flex-col gap-3">
-      <h1 className="text-2xl font-black">Admin</h1>
-      <p className="text-sm text-zinc-400">Masukkan ADMIN_API_KEY (lihat di Render → Environment).</p>
-      <input
-        type="password"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-        placeholder="ADMIN_API_KEY"
-        autoComplete="current-password"
-        className="rounded-lg border border-white/15 bg-zinc-900 px-3 py-2"
-      />
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
-      <button disabled={busy || !key.trim()} className="rounded-lg bg-lime-400 px-4 py-2 font-bold text-zinc-950 disabled:opacity-50">
-        {busy ? "Memeriksa..." : "Masuk"}
-      </button>
-    </form>
+    <main className="grid min-h-dvh place-items-center bg-ink px-4">
+      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4 rounded-3xl bg-surface p-6 sm:p-8">
+        <LogoMark className="size-10" />
+        <div>
+          <h1 className="font-wide text-2xl font-extrabold">Admin {siteName}</h1>
+          <p className="mt-1 text-sm text-muted">Masukkan ADMIN_API_KEY dari menu Environment di Render.</p>
+        </div>
+        <input
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder="ADMIN_API_KEY"
+          autoComplete="current-password"
+          aria-label="Kunci admin"
+          className={inputClass}
+        />
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <Button variant="primary" disabled={busy || !key.trim()} className="py-3">
+          {busy ? "Memeriksa..." : "Masuk"}
+        </Button>
+      </form>
+    </main>
   );
 }
 
-function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void }) {
-  const api = useApi(apiKey);
-  const [tab, setTab] = useState<Status | "log" | "sources">("pending");
+function Dashboard({ apiKey, siteName, onLogout }: { apiKey: string; siteName: string; onLogout: () => void }) {
+  const baseApi = useApi(apiKey);
+  // Log out when the key stops working (e.g. it was rotated on the server).
+  const api: Api = useCallback(
+    async (path, init) => {
+      try {
+        return await baseApi(path, init);
+      } catch (err) {
+        if (/API key/i.test(errorText(err))) onLogout();
+        throw err;
+      }
+    },
+    [baseApi, onLogout],
+  ) as Api;
+
+  const [section, setSectionState] = useState<Section>("artikel");
   const [stats, setStats] = useState<Stats | null>(null);
-  const [items, setItems] = useState<Article[]>([]);
-  const [runs, setRuns] = useState<Run[]>([]);
+  const [autoPublish, setAutoPublish] = useState<AutoPublishSettings | null>(null);
+  const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<Article | null>(null);
-  const [loading, setLoading] = useState(false);
   const [collecting, setCollecting] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [s, data] = await Promise.all([
-        api<Stats>("/stats"),
-        tab === "sources"
-          ? Promise.resolve(null)
-          : tab === "log"
-            ? api<Run[]>("/runs?limit=10")
-            : api<{ items: Article[] }>(`/articles?status=${tab}&sort=${tab === "pending" ? "score" : "newest"}&limit=50`),
-      ]);
-      setStats(s);
-      if (tab === "log") setRuns(data as Run[]);
-      else if (tab !== "sources") setItems((data as { items: Article[] }).items);
-    } catch (err) {
-      if (err instanceof ApiFail && /API key/i.test(err.message)) onLogout();
-      setMessage({ text: err instanceof Error ? err.message : "Gagal memuat", error: true });
-    } finally {
-      setLoading(false);
-    }
-  }, [api, tab, onLogout]);
+  const [message, setMessage] = useState<Message | null>(null);
+  const bump = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
+    // Remember the open section in the URL hash so a reload keeps it.
+    const fromHash = location.hash.slice(1);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void refresh();
-  }, [refresh]);
+    if (isSection(fromHash)) setSectionState(fromHash);
+  }, []);
+  const setSection = (s: Section) => {
+    setSectionState(s);
+    setSelected(null);
+    history.replaceState(null, "", `#${s}`);
+  };
 
-  // Always call the latest refresh (the tab may change while a run is being watched).
-  const refreshRef = useRef(refresh);
   useEffect(() => {
-    refreshRef.current = refresh;
-  }, [refresh]);
+    let cancelled = false;
+    Promise.all([api<Stats>("/stats"), api<{ autoPublish: AutoPublishSettings }>("/settings")])
+      .then(([s, settings]) => {
+        if (cancelled) return;
+        setStats(s);
+        setAutoPublish(settings.autoPublish);
+      })
+      .catch((err) => !cancelled && setMessage({ text: errorText(err, "Gagal memuat"), tone: "error" }));
+    return () => {
+      cancelled = true;
+    };
+  }, [api, version]);
 
   const watching = useRef<number | null>(null);
   const watchRun = useCallback(
@@ -212,30 +166,24 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
           if (!run) break;
           if (run.status === "running") {
             const last = run.log.at(-1)?.replace(/^\S+\s/, "") ?? "Memulai...";
-            setMessage({ text: `⏳ AI bekerja: ${last}` });
+            setMessage({ text: `AI sedang bekerja: ${last}` });
             continue;
           }
-          setMessage(
-            run.status === "success"
-              ? {
-                  text: `Selesai: ${run.generatedArticles} artikel baru siap direview (${run.newItems} berita baru dari sumber).${run.error ? ` Catatan: ${run.error}` : ""}`,
-                }
-              : { text: `Gagal: ${run.error ?? "lihat Log AI"}`, error: true },
-          );
+          setMessage(runSummary(run));
           break;
         }
       } catch (err) {
-        setMessage({ text: err instanceof Error ? err.message : "Gagal memantau proses", error: true });
+        setMessage({ text: errorText(err, "Gagal memantau proses"), tone: "error" });
       } finally {
         watching.current = null;
         setCollecting(false);
-        await refreshRef.current();
+        bump();
       }
     },
-    [api],
+    [api, bump],
   );
 
-  // If a run is already in progress when the page opens (scheduled run, or after a reload), follow it.
+  // If a run is already going when the page opens (scheduled run, or after a reload), follow it.
   const runningId = stats?.lastRun?.status === "running" ? stats.lastRun.id : null;
   useEffect(() => {
     // Polling the server is an external subscription, so starting it from an effect is intended.
@@ -245,437 +193,170 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
 
   async function collect() {
     setCollecting(true);
-    setMessage({ text: "⏳ Memulai AI..." });
+    setMessage({ text: "Memulai AI..." });
     try {
-      const r = await api<{ started?: boolean; skipped?: boolean; reason?: string; runId: number }>(
-        "/collect?background=1",
-        { method: "POST" },
-      );
-      if (r.skipped) {
-        // Another run is in progress (e.g. the scheduled one): follow it instead.
-        setMessage({ text: `${r.reason} Menunggu proses itu selesai...` });
-      }
-      setTab("pending");
+      const r = await api<{ skipped?: boolean; reason?: string; runId: number }>("/collect?background=1", {
+        method: "POST",
+      });
+      if (r.skipped) setMessage({ text: `${r.reason} Menunggu proses itu selesai...` });
       await watchRun(r.runId);
     } catch (err) {
-      setMessage({ text: err instanceof Error ? err.message : "Gagal", error: true });
+      setMessage({ text: errorText(err), tone: "error" });
       setCollecting(false);
     }
   }
 
-  if (selected) {
-    return (
-      <Editor
-        api={api}
-        article={selected}
-        onClose={(msg) => {
-          setSelected(null);
-          if (msg) setMessage({ text: msg });
-          void refresh();
-        }}
-      />
-    );
-  }
+  const pending = stats?.byStatus.pending ?? 0;
+  const current = SECTIONS.find((s) => s.id === section)!;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-black">Admin</h1>
-        <div className="flex gap-2">
-          <button onClick={collect} disabled={collecting} className="rounded-lg bg-lime-400 px-4 py-2 text-sm font-bold text-zinc-950 disabled:opacity-60">
-            {collecting ? "⏳ AI bekerja..." : "⚡ Kumpulkan berita sekarang"}
-          </button>
-          <button onClick={onLogout} className="rounded-lg border border-white/15 px-3 py-2 text-sm">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      {/* Sidebar (desktop) */}
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-ink p-4 text-white lg:flex">
+        <div className="flex items-center gap-2.5 px-2 py-2">
+          <LogoMark />
+          <div className="leading-tight">
+            <p className="font-wide font-extrabold">{siteName}</p>
+            <p className="text-xs text-white/60">Ruang redaksi</p>
+          </div>
+        </div>
+        <nav className="mt-6 flex flex-col gap-1" aria-label="Menu admin">
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setSection(s.id)}
+              aria-current={section === s.id ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                section === s.id ? "bg-white text-ink" : "text-white/75 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <Icon name={s.icon} />
+              <span className="flex-1">{s.label}</span>
+              {s.id === "artikel" && pending > 0 ? (
+                <span className="rounded-full bg-signal px-2 text-xs font-bold text-ink">{pending}</span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+        <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-4 text-sm">
+          <a href="/" target="_blank" className="flex items-center gap-3 rounded-xl px-3 py-2 text-white/75 hover:bg-white/10 hover:text-white">
+            <Icon name="external" />
+            Buka website
+          </a>
+          <button onClick={onLogout} className="flex items-center gap-3 rounded-xl px-3 py-2 text-left text-white/75 hover:bg-white/10 hover:text-white">
+            <Icon name="logout" />
             Keluar
           </button>
         </div>
-      </div>
+      </aside>
 
-      {message ? (
-        <p className={`rounded-lg px-4 py-3 text-sm ${message.error ? "bg-red-500/15 text-red-300" : "bg-lime-400/10 text-lime-200"}`}>
-          {message.text}
-        </p>
-      ) : null}
-
-      <nav className="flex gap-1 overflow-x-auto border-b border-white/10 text-sm">
-        {TABS.map((t) => (
-          <button
-            key={t.status}
-            onClick={() => setTab(t.status)}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 ${tab === t.status ? "border-lime-400 text-white" : "border-transparent text-zinc-400"}`}
-          >
-            {t.label}
-            {stats ? <span className="ml-1 rounded bg-white/10 px-1.5 text-xs">{stats.byStatus[t.status]}</span> : null}
-          </button>
-        ))}
-        <button
-          onClick={() => setTab("log")}
-          className={`whitespace-nowrap border-b-2 px-3 py-2 ${tab === "log" ? "border-lime-400 text-white" : "border-transparent text-zinc-400"}`}
-        >
-          Log AI
-        </button>
-        <button
-          onClick={() => setTab("sources")}
-          className={`whitespace-nowrap border-b-2 px-3 py-2 ${tab === "sources" ? "border-lime-400 text-white" : "border-transparent text-zinc-400"}`}
-        >
-          Sumber
-        </button>
-      </nav>
-
-      {loading ? <p className="text-sm text-zinc-500">Memuat...</p> : null}
-
-      {tab === "sources" ? (
-        <Sources api={api} />
-      ) : tab === "log" ? (
-        <div className="flex flex-col gap-3">
-          {runs.length === 0 && !loading ? <p className="text-zinc-400">Belum ada proses.</p> : null}
-          {runs.map((r) => (
-            <details key={r.id} className="rounded-lg border border-white/10 bg-zinc-900/60 p-3 text-sm">
-              <summary className="cursor-pointer">
-                <span className={r.status === "success" ? "text-lime-300" : r.status === "error" ? "text-red-400" : "text-yellow-300"}>
-                  ● {r.status}
-                </span>{" "}
-                {fmt(r.startedAt)} · {r.trigger} · {r.newItems} baru · {r.generatedArticles} artikel
-              </summary>
-              {r.error ? <p className="mt-2 text-red-300">{r.error}</p> : null}
-              <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-xs text-zinc-400">{r.log.join("\n")}</pre>
-            </details>
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {items.length === 0 && !loading ? (
-            <p className="rounded-lg border border-dashed border-white/15 p-8 text-center text-zinc-400">
-              {tab === "pending" ? "Tidak ada artikel menunggu. Klik “Kumpulkan berita sekarang”." : "Kosong."}
-            </p>
-          ) : null}
-          {items.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => setSelected(a)}
-              className="flex gap-3 rounded-lg border border-white/10 bg-zinc-900/60 p-3 text-left hover:border-lime-400/50"
-            >
-              <div className="size-20 shrink-0 overflow-hidden rounded bg-zinc-800">
-                {a.imageUrl ? <SafeImage src={a.imageUrl} alt="" className="size-full object-cover" /> : null}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 font-bold">{a.title}</p>
-                <p className="mt-1 text-xs text-zinc-400">
-                  {categoryLabel(a.category)} · {a.sourceName ?? "Manual"} · {fmt(a.createdAt)}
-                  {a.score ? ` · skor ${a.score}/10` : ""}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Editor({
-  api,
-  article,
-  onClose,
-}: {
-  api: ReturnType<typeof useApi>;
-  article: Article;
-  onClose: (message?: string) => void;
-}) {
-  const [form, setForm] = useState({
-    title: article.title,
-    excerpt: article.excerpt,
-    content: article.content,
-    category: article.category,
-    tags: article.tags.join(", "),
-    imageUrl: article.imageUrl ?? "",
-    imageCredit: article.imageCredit ?? "",
-  });
-  const [preview, setPreview] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
-
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  async function run(label: string, fn: () => Promise<string | void>) {
-    setBusy(label);
-    setError("");
-    try {
-      const msg = await fn();
-      if (msg) onClose(msg);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const save = () =>
-    api(`/articles/${article.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        title: form.title,
-        excerpt: form.excerpt,
-        content: form.content,
-        category: form.category,
-        tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
-        imageUrl: form.imageUrl.trim() || null,
-        imageCredit: form.imageCredit.trim() || null,
-      }),
-    });
-
-  async function upload(file: File) {
-    await run("upload", async () => {
-      const body = new FormData();
-      body.append("file", file);
-      const { url } = await api<{ url: string }>("/upload", { method: "POST", body });
-      setForm((f) => ({ ...f, imageUrl: url, imageCredit: "" }));
-    });
-  }
-
-  const input = "w-full rounded-lg border border-white/15 bg-zinc-900 px-3 py-2";
-
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <button onClick={() => onClose()} className="self-start text-sm text-zinc-400">
-        ← Kembali
-      </button>
-
-      {article.sourceUrl ? (
-        <p className="text-sm text-zinc-400">
-          Sumber:{" "}
-          <a href={article.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-lime-300 underline">
-            {article.sourceName}
-          </a>
-          {article.score ? ` · skor AI ${article.score}/10` : ""}
-        </p>
-      ) : null}
-
-      <label className="flex flex-col gap-1 text-sm">
-        Judul
-        <input value={form.title} onChange={set("title")} className={`${input} text-lg font-bold`} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Ringkasan
-        <textarea value={form.excerpt} onChange={set("excerpt")} rows={2} className={input} />
-      </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
-          Kategori
-          <select value={form.category} onChange={set("category")} className={input}>
-            {CATEGORIES.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Tag (pisahkan dengan koma)
-          <input value={form.tags} onChange={set("tags")} className={input} />
-        </label>
-      </div>
-
-      <div className="flex flex-col gap-2 text-sm">
-        Gambar
-        {form.imageUrl ? (
-          <SafeImage key={form.imageUrl} src={form.imageUrl} alt="" className="max-h-60 min-h-32 rounded-lg border border-white/10 object-cover" />
-        ) : null}
-        <input value={form.imageUrl} onChange={set("imageUrl")} placeholder="URL gambar" className={input} />
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer rounded-lg border border-white/15 px-3 py-2">
-            {busy === "upload" ? "Mengupload..." : "📷 Upload gambar"}
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-          </label>
-          <input value={form.imageCredit} onChange={set("imageCredit")} placeholder="Kredit gambar" className={`${input} flex-1`} />
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between text-sm">
-        <span>Isi artikel</span>
-        <button onClick={() => setPreview((p) => !p)} className="text-lime-300">
-          {preview ? "✏️ Edit" : "👁 Pratinjau"}
-        </button>
-      </div>
-      {preview ? (
-        <div className="prose-article rounded-lg border border-white/10 p-4">
-          <Markdown>{form.content}</Markdown>
-        </div>
-      ) : (
-        <textarea value={form.content} onChange={set("content")} rows={18} className={`${input} font-mono text-sm`} />
-      )}
-
-      {error ? <p className="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-300">{error}</p> : null}
-
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap gap-2 border-t border-white/10 bg-zinc-950/95 px-4 py-3">
-        {article.status !== "published" ? (
-          <button
-            disabled={!!busy}
-            onClick={() =>
-              run("publish", async () => {
-                await save();
-                await api(`/articles/${article.id}/publish`, { method: "POST" });
-                return `✅ Terbit: ${form.title}`;
-              })
-            }
-            className="rounded-lg bg-lime-400 px-4 py-2 font-bold text-zinc-950 disabled:opacity-60"
-          >
-            {busy === "publish" ? "Menerbitkan..." : "✅ Publish"}
-          </button>
-        ) : null}
-        <button
-          disabled={!!busy}
-          onClick={() => run("save", async () => (await save(), "💾 Perubahan disimpan."))}
-          className="rounded-lg border border-white/15 px-4 py-2 disabled:opacity-60"
-        >
-          {busy === "save" ? "Menyimpan..." : "💾 Simpan"}
-        </button>
-        {article.status === "published" ? (
-          <>
-            <a href={`/berita/${article.slug}`} target="_blank" className="rounded-lg border border-white/15 px-4 py-2">
-              Lihat ↗
-            </a>
-            <button
-              disabled={!!busy}
-              onClick={() =>
-                run("unpublish", async () => {
-                  await api(`/articles/${article.id}/unpublish`, { method: "POST" });
-                  return "Artikel ditarik dari website (jadi draft).";
-                })
-              }
-              className="rounded-lg border border-white/15 px-4 py-2 disabled:opacity-60"
-            >
-              Tarik dari website
-            </button>
-          </>
-        ) : null}
-        {article.status !== "rejected" && article.status !== "published" ? (
-          <button
-            disabled={!!busy}
-            onClick={() =>
-              run("reject", async () => {
-                const reason = window.prompt("Alasan ditolak (opsional):");
-                if (reason === null) return; // cancelled
-                await api(`/articles/${article.id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason || undefined }) });
-                return "❌ Artikel ditolak.";
-              })
-            }
-            className="rounded-lg border border-red-400/40 px-4 py-2 text-red-300 disabled:opacity-60"
-          >
-            ❌ Tolak
-          </button>
-        ) : null}
-        <button
-          disabled={!!busy}
-          onClick={() =>
-            window.confirm("Hapus artikel ini permanen?") &&
-            run("delete", async () => {
-              await api(`/articles/${article.id}`, { method: "DELETE" });
-              return "🗑 Artikel dihapus.";
-            })
-          }
-          className="ml-auto rounded-lg px-3 py-2 text-sm text-zinc-500 disabled:opacity-60"
-        >
-          Hapus
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Sources({ api }: { api: ReturnType<typeof useApi> }) {
-  const [list, setList] = useState<Source[]>([]);
-  const [form, setForm] = useState({ name: "", type: "rss" as "rss" | "steam", url: "" });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setList(await api<Source[]>("/sources"));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat");
-    }
-  }, [api]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
-
-  async function act(fn: () => Promise<unknown>) {
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const input = "rounded-lg border border-white/15 bg-zinc-900 px-3 py-2 text-sm";
-
-  return (
-    <div className="flex flex-col gap-4">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act(async () => {
-            await api("/sources", { method: "POST", body: JSON.stringify(form) });
-            setForm({ name: "", type: "rss", url: "" });
-          });
-        }}
-        className="flex flex-col gap-2 rounded-lg border border-white/10 bg-zinc-900/60 p-3"
-      >
-        <p className="text-sm font-bold">Tambah sumber</p>
-        <div className="flex gap-2">
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama, mis. IGN" className={`${input} flex-1`} />
-          <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as "rss" | "steam" })} className={input}>
-            <option value="rss">RSS</option>
-            <option value="steam">Steam</option>
-          </select>
-        </div>
-        <input
-          value={form.url}
-          onChange={(e) => setForm({ ...form, url: e.target.value })}
-          placeholder={form.type === "rss" ? "URL RSS feed, mis. https://feeds.feedburner.com/ign/games-all" : "Steam app id, mis. 1245620"}
-          className={input}
-        />
-        <button disabled={busy || !form.name || !form.url} className="self-start rounded-lg bg-lime-400 px-4 py-2 text-sm font-bold text-zinc-950 disabled:opacity-50">
-          Tambah
-        </button>
-      </form>
-
-      {error ? <p className="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-300">{error}</p> : null}
-
-      {list.map((src) => (
-        <div key={src.id} className={`rounded-lg border border-white/10 p-3 text-sm ${src.enabled ? "bg-zinc-900/60" : "opacity-50"}`}>
-          <div className="flex items-center gap-2">
-            <span className="flex-1 font-bold">{src.name}</span>
-            <span className="rounded bg-white/10 px-1.5 text-xs">{src.type}</span>
-            <button
-              disabled={busy}
-              onClick={() => act(() => api(`/sources/${src.id}`, { method: "PATCH", body: JSON.stringify({ enabled: !src.enabled }) }))}
-              className="rounded-lg border border-white/15 px-3 py-1"
-            >
-              {src.enabled ? "Matikan" : "Aktifkan"}
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => window.confirm(`Hapus sumber ${src.name}?`) && act(() => api(`/sources/${src.id}`, { method: "DELETE" }))}
-              className="px-2 text-zinc-500"
-              aria-label={`Hapus ${src.name}`}
-            >
-              🗑
+      <div className="flex min-w-0 flex-col">
+        {/* Top bar */}
+        <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
+          <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+            <LogoMark className="size-7 lg:hidden" />
+            <div className="min-w-0 flex-1">
+              <h1 className="font-wide truncate text-lg font-extrabold sm:text-xl">{selected ? "Edit artikel" : current.label}</h1>
+              <AutoStatus settings={autoPublish} onClick={() => setSection("pengaturan")} />
+            </div>
+            <Button variant="primary" onClick={collect} disabled={collecting} className="shrink-0">
+              <Icon name={collecting ? "spinner" : "bolt"} className={collecting ? "animate-spin" : ""} />
+              <span className="hidden sm:inline">{collecting ? "AI bekerja..." : "Kumpulkan berita"}</span>
+              <span className="sm:hidden">{collecting ? "Proses" : "Kumpulkan"}</span>
+            </Button>
+            <button onClick={onLogout} className="rounded-full p-2 text-muted hover:text-ink lg:hidden" aria-label="Keluar">
+              <Icon name="logout" />
             </button>
           </div>
-          <p className="mt-1 truncate text-xs text-zinc-500">{src.url}</p>
-          {src.lastError ? <p className="mt-1 text-xs text-red-300">✗ {src.lastError}</p> : null}
-        </div>
-      ))}
+        </header>
+
+        <main className="flex flex-col gap-5 px-4 pt-5 pb-28 sm:px-6 sm:pt-6 lg:pb-10">
+          {message ? (
+            <Notice tone={message.tone} onClose={collecting ? undefined : () => setMessage(null)}>
+              {message.text}
+            </Notice>
+          ) : null}
+
+          {selected ? (
+            <Editor
+              api={api}
+              article={selected}
+              onClose={(msg) => {
+                setSelected(null);
+                if (msg) setMessage(msg);
+                bump();
+              }}
+            />
+          ) : section === "artikel" ? (
+            <ArticlesView api={api} stats={stats} version={version} onOpen={setSelected} onChanged={bump} onMessage={setMessage} />
+          ) : section === "log" ? (
+            <RunsView api={api} version={version} />
+          ) : section === "sumber" ? (
+            <SourcesView api={api} />
+          ) : (
+            <SettingsView
+              api={api}
+              stats={stats}
+              onSaved={(s) => setAutoPublish(s)}
+              onPublished={(msg) => {
+                setMessage(msg);
+                bump();
+              }}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Bottom tabs (phone and tablet) */}
+      {!selected ? (
+        <nav
+          aria-label="Menu admin"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setSection(s.id)}
+              aria-current={section === s.id ? "page" : undefined}
+              className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${section === s.id ? "text-ink" : "text-muted"}`}
+            >
+              <span className={`rounded-full px-4 py-1 ${section === s.id ? "bg-[#dde2ea]" : ""}`}>
+                <Icon name={s.icon} />
+              </span>
+              {s.label}
+              {s.id === "artikel" && pending > 0 ? (
+                <span className="absolute top-1.5 left-1/2 ml-3 rounded-full bg-bad px-1.5 text-[10px] leading-4 font-bold text-white">
+                  {pending}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      ) : null}
     </div>
   );
+}
+
+function AutoStatus({ settings, onClick }: { settings: AutoPublishSettings | null; onClick: () => void }) {
+  if (!settings) return <p className="h-4" />;
+  return (
+    <button onClick={onClick} className="flex max-w-full items-center gap-1.5 text-xs text-muted hover:text-ink">
+      <span className={`size-2 shrink-0 rounded-full ${settings.enabled ? "bg-good" : "bg-[#b4bccb]"}`} aria-hidden="true" />
+      <span className="truncate">
+        {settings.enabled ? `Terbit otomatis aktif, skor ${settings.minScore}+` : "Terbit otomatis mati"}
+      </span>
+    </button>
+  );
+}
+
+function runSummary(run: Run): Message {
+  if (run.status === "error") return { text: `Gagal: ${run.error ?? "lihat Log AI"}`, tone: "error" };
+  const waiting = run.generatedArticles - run.autoPublished;
+  const parts = [`${run.generatedArticles} artikel baru dari ${run.newItems} berita sumber`];
+  if (run.autoPublished) parts.push(`${run.autoPublished} langsung terbit`);
+  if (waiting) parts.push(`${waiting} menunggu review`);
+  return {
+    text: `Selesai: ${parts.join(", ")}.${run.error ? ` Catatan: ${run.error}` : ""}`,
+    tone: run.generatedArticles ? "good" : "info",
+  };
 }

@@ -1,44 +1,79 @@
 import Link from "next/link";
-import { SafeImage } from "@/components/SafeImage";
-import { categoryLabel } from "@/lib/categories";
+import { CategoryTag } from "@/components/Category";
+import { ImagePlaceholder, SafeImage } from "@/components/SafeImage";
 import { formatDate } from "@/lib/format";
 import type { ArticleCard as Card } from "@/lib/queries";
 
-export function ArticleCard({ article, large = false }: { article: Card; large?: boolean }) {
+function Thumb({ article, className, eager }: { article: Card; className: string; eager?: boolean }) {
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-white/10 bg-zinc-900/60 transition hover:border-lime-400/50">
-      <Link href={`/berita/${article.slug}`} className="block">
-        <div className={`relative overflow-hidden bg-zinc-800 ${large ? "aspect-[16/8]" : "aspect-video"}`}>
-          {article.imageUrl ? (
-            <SafeImage
-              src={article.imageUrl}
-              alt=""
-              loading={large ? "eager" : "lazy"}
-              className="size-full object-cover transition duration-300 group-hover:scale-105"
-            />
-          ) : (
-            <div className="grid size-full place-items-center text-4xl text-zinc-700">🎮</div>
-          )}
+    <Link href={`/berita/${article.slug}`} tabIndex={-1} aria-hidden="true" className={`block overflow-hidden bg-[#dde2ea] ${className}`}>
+      {article.imageUrl ? (
+        <SafeImage src={article.imageUrl} alt="" loading={eager ? "eager" : "lazy"} className="size-full object-cover" />
+      ) : (
+        <ImagePlaceholder className="size-full" />
+      )}
+    </Link>
+  );
+}
+
+/** The top story on the home page. */
+export function LeadStory({ article }: { article: Card }) {
+  return (
+    <article className="group flex flex-col gap-4">
+      <Thumb article={article} eager className="aspect-[16/9] rounded-2xl" />
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <CategoryTag slug={article.category} />
+          <time className="text-xs text-muted">{formatDate(article.publishedAt)}</time>
         </div>
-      </Link>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-center gap-2 text-xs">
-          <Link
-            href={`/kategori/${article.category}`}
-            className="rounded bg-lime-400/15 px-2 py-0.5 font-semibold text-lime-300 hover:bg-lime-400/25"
-          >
-            {categoryLabel(article.category)}
-          </Link>
-          <time className="text-zinc-500">{formatDate(article.publishedAt)}</time>
-        </div>
-        <h2 className={`font-bold leading-snug ${large ? "text-2xl sm:text-3xl" : "text-lg"}`}>
-          <Link href={`/berita/${article.slug}`} className="hover:text-lime-300">
+        <h2 className="font-wide text-[1.6rem] leading-[1.1] font-extrabold text-balance sm:text-[2.5rem]">
+          <Link href={`/berita/${article.slug}`} className="group-hover:underline decoration-2 underline-offset-4">
             {article.title}
           </Link>
         </h2>
-        <p className={`text-zinc-400 ${large ? "text-base" : "line-clamp-3 text-sm"}`}>
-          {article.excerpt}
-        </p>
+        <p className="max-w-[62ch] text-base text-muted sm:text-lg">{article.excerpt}</p>
+      </div>
+    </article>
+  );
+}
+
+/** Headline-only list for the side column. */
+export function LatestList({ items, title = "Terbaru" }: { items: Card[]; title?: string }) {
+  if (items.length === 0) return null;
+  return (
+    <section aria-label={title} className="rounded-2xl bg-surface p-5">
+      <h2 className="font-wide text-lg font-extrabold">{title}</h2>
+      <ul className="mt-2 divide-y divide-line">
+        {items.map((a) => (
+          <li key={a.id} className="flex flex-col gap-1.5 py-3.5 last:pb-0">
+            <div className="flex items-center gap-3">
+              <CategoryTag slug={a.category} />
+              <time className="text-xs text-muted">{formatDate(a.publishedAt)}</time>
+            </div>
+            <Link href={`/berita/${a.slug}`} className="font-semiwide leading-snug font-bold hover:underline">
+              {a.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Compact row on phones, vertical card from `sm` up. */
+export function ArticleCard({ article }: { article: Card }) {
+  return (
+    <article className="group flex gap-4 sm:flex-col sm:gap-0 sm:overflow-hidden sm:rounded-2xl sm:bg-surface">
+      <Thumb article={article} className="aspect-square w-28 shrink-0 rounded-xl sm:aspect-video sm:w-full sm:rounded-none" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:gap-2 sm:p-4">
+        <CategoryTag slug={article.category} />
+        <h3 className="font-semiwide line-clamp-3 leading-snug font-bold sm:text-lg">
+          <Link href={`/berita/${article.slug}`} className="group-hover:underline">
+            {article.title}
+          </Link>
+        </h3>
+        <p className="hidden text-sm text-muted sm:line-clamp-2">{article.excerpt}</p>
+        <time className="text-xs text-muted sm:mt-auto sm:pt-1">{formatDate(article.publishedAt)}</time>
       </div>
     </article>
   );
@@ -54,10 +89,17 @@ export function ArticleGrid({ items }: { items: Card[] }) {
   );
 }
 
+export function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="font-wide mb-5 text-xl font-extrabold sm:text-2xl">{children}</h2>;
+}
+
 export function EmptyState({ text = "Belum ada berita di sini." }: { text?: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-white/15 p-10 text-center text-zinc-400">
-      {text}
+    <div className="rounded-2xl border-2 border-dashed border-line p-10 text-center text-muted">
+      <p>{text}</p>
+      <Link href="/" className="mt-3 inline-block font-semibold text-ink underline underline-offset-4">
+        Lihat semua berita
+      </Link>
     </div>
   );
 }
@@ -66,7 +108,7 @@ export function GridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="h-72 animate-pulse rounded-xl bg-zinc-900" />
+        <div key={i} className="h-28 animate-pulse rounded-2xl bg-[#dde2ea] sm:h-72" />
       ))}
     </div>
   );

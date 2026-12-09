@@ -8,6 +8,13 @@
       "when": 1796834920309,
       "tag": "0000_late_imperial_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796840758205,
+      "tag": "0001_auto_publish",
+      "breakpoints": true
     }
   ]
 }

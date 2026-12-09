@@ -23,9 +23,9 @@ async function TagList({ params, searchParams }: PageProps<"/tag/[slug]">) {
   const { items, totalPages, total } = await getLatestArticles({ tag, page });
   return (
     <div>
-      <h1 className="text-3xl font-black">#{tag}</h1>
-      <p className="mt-1 text-zinc-400">{total} berita</p>
-      <div className="mt-8">
+      <h1 className="font-wide text-3xl font-extrabold break-words sm:text-5xl">#{tag}</h1>
+      <p className="mt-1 text-muted">{total} berita dengan topik ini</p>
+      <div className="mt-8 sm:mt-10">
         {items.length === 0 ? (
           <EmptyState />
         ) : (

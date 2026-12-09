@@ -14,14 +14,14 @@ Website berita game yang isinya dikumpulkan dan ditulis oleh AI, ditinjau lewat 
 ## Cara kerja pengumpulan data
 
 1. **Kumpulkan.** Setiap 3 jam, cron-job.org memanggil `/api/cron/collect`. Server membaca semua sumber aktif:
-   - **RSS feed** media game (GameSpot, PC Gamer, Polygon, Eurogamer, Gematsu, Pocket Gamer, Dot Esports, PlayStation Blog, Xbox Wire)
+   - **RSS feed** media game (GameSpot, PC Gamer, Polygon, Eurogamer, Gematsu, Pocket Gamer, PlayStation Blog, Xbox Wire)
    - **Steam News**, yaitu berita dan patch notes resmi per game (CS2, Dota 2, PUBG; bisa ditambah)
 
    Hanya berita dari 48 jam terakhir yang diambil, dan URL yang sudah pernah diambil dilewati.
 2. **Pilih.** Satu panggilan AI (model murah) melihat semua judul baru dan memilih maksimal 5 yang paling layak. AI melewati diskon kecil, opini, guide, duplikat, dan topik yang sudah pernah dimuat.
 3. **Tulis.** Untuk setiap berita terpilih, server membaca halaman sumbernya, lalu AI menulis artikel baru dengan kata-katanya sendiri: judul, ringkasan, isi (Markdown), kategori, tag, judul SEO, dan meta description.
 4. **Gambar.** Jika AI mengenali nama gamenya, server mengambil gambar resmi dari Steam. Kalau tidak ada, server memakai gambar dari sumber dan mencantumkan kreditnya. Admin bisa mengganti gambar lewat upload.
-5. **Review.** Artikel disimpan dengan status `pending` (opsional: webhook memberi tahu aplikasi admin). Admin lalu memilih publish, edit, atau tolak lewat API. Saat di-publish, artikel langsung tayang.
+5. **Review atau terbit otomatis.** Jika terbit otomatis aktif dan artikel memenuhi semua syarat (skor AI, ada gambar yang bisa dibuka, kategori, panjang, batas harian), artikel langsung tayang. Sisanya disimpan dengan status `pending` (opsional: webhook memberi tahu aplikasi admin). Admin lalu memilih publish, edit, atau tolak. Saat di-publish, artikel langsung tayang.
 
 Semua sumber bisa ditambah atau dimatikan dari aplikasi admin (`/api/admin/sources`).
 
@@ -29,10 +29,13 @@ Semua sumber bisa ditambah atau dimatikan dari aplikasi admin (`/api/admin/sourc
 
 Buka **`/admin`** di website Anda (misalnya `https://gameinfo-fjla.onrender.com/admin`), lalu masukkan `ADMIN_API_KEY`. Di halaman ini Anda bisa:
 
-- **⚡ Kumpulkan berita sekarang**: menjalankan AI tanpa menunggu jadwal
-- **Menunggu**: membaca artikel buatan AI, mengedit judul/isi/tag/kategori/gambar, lalu **✅ Publish** atau **❌ Tolak**
-- **Terbit / Draft / Ditolak**: mengelola artikel lain (tarik dari website, hapus)
-- **Log AI**: melihat hasil dan error setiap proses
+- **Kumpulkan berita**: menjalankan AI tanpa menunggu jadwal
+- **Artikel**: antrean review (urut skor AI), edit judul/isi/tag/kategori/gambar, lalu **Terbitkan** atau **Tolak**. Tab Terbit, Draft, dan Ditolak untuk artikel lain. Artikel yang terbit otomatis diberi label **Otomatis**.
+- **Log AI**: hasil setiap proses, termasuk alasan artikel yang tidak terbit otomatis
+- **Sumber**: tambah, matikan, atau hapus sumber berita
+- **Pengaturan**: atur **terbit otomatis**: skor AI minimal, wajib ada gambar (dan gambarnya bisa dibuka), kategori, panjang minimal, dan batas per hari. Tombol **Cek antrean** menunjukkan artikel mana yang akan terbit sebelum Anda menerbitkannya.
+
+Tampilan menyesuaikan HP (menu di bawah) dan desktop (menu di samping).
 
 Halaman ini memakai Admin API yang sama dengan aplikasi admin nanti. Key disimpan di browser; klik **Keluar** di perangkat bersama.
 
@@ -51,6 +54,8 @@ Dokumentasi lengkap untuk aplikasi admin: **[docs/API.md](docs/API.md)**
 | `POST /api/admin/upload` | Upload gambar |
 | `POST /api/admin/collect` | Jalankan AI sekarang |
 | `GET /api/admin/runs`, `/items`, `/stats` | Log, berita mentah, statistik |
+| `GET/PATCH /api/admin/settings` | Aturan terbit otomatis |
+| `POST /api/admin/settings/apply` | Terapkan aturan ke antrean (`?dryRun=1` untuk cek saja) |
 | `GET/POST/PATCH/DELETE /api/admin/sources` | Kelola sumber berita |
 
 ## Teknologi

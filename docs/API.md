@@ -58,6 +58,7 @@ Tanggal dikirim sebagai string ISO 8601 (UTC), contoh `"2026-12-09T16:50:24.904Z
   "seoDescription": "...",
   "score": 8,
   "status": "pending",
+  "publishedBy": null,
   "aiModel": "google/gemini-3.5-flash",
   "rejectReason": null,
   "publishedAt": null,
@@ -69,6 +70,7 @@ Tanggal dikirim sebagai string ISO 8601 (UTC), contoh `"2026-12-09T16:50:24.904Z
 
 - `status`: `pending` (menunggu review), `published` (tayang di website), `rejected` (ditolak), `draft` (disimpan, tidak tayang)
 - `category`: `rilis`, `update`, `esports`, `mobile`, `pc`, `konsol`, `industri`, `review`
+- `publishedBy`: siapa yang menerbitkan: `admin`, `auto` (terbit otomatis oleh aturan), atau `null` jika belum pernah terbit.
 - `score`: penilaian AI 1–10 seberapa penting beritanya. Gunakan `sort=score` untuk menampilkan yang terpenting dulu.
 - `content` berformat Markdown. Untuk pratinjau di aplikasi, pakai library Markdown (misalnya `flutter_markdown`, `Markwon` di Android).
 
@@ -166,7 +168,7 @@ Bisa memakan waktu 1–3 menit. Atur timeout request di aplikasi minimal 300 det
 
 ```json
 { "skipped": false, "runId": 12, "fetchedItems": 85, "newItems": 23, "selectedItems": 5, "generatedArticles": 5,
-  "articles": [{ "id": 40, "title": "..." }] }
+  "autoPublished": 2, "articles": [{ "id": 40, "title": "...", "published": true }] }
 ```
 
 Jika ada proses lain yang masih berjalan: `{ "skipped": true, "reason": "...", "runId": 11 }`.
@@ -176,7 +178,7 @@ Jika ada proses lain yang masih berjalan: `{ "skipped": true, "reason": "...", "
 Run yang terputus karena server restart atau deploy ulang otomatis berubah menjadi `status: "error"` dengan pesan "Terputus".
 
 ### Riwayat proses dan log
-`GET /api/admin/runs?limit=20`. Tiap run memiliki `status`, jumlah item, `log` (array baris teks) dan `error`.
+`GET /api/admin/runs?limit=20`. Tiap run memiliki `status`, jumlah item, `generatedArticles`, `autoPublished` (berapa yang langsung terbit), `log` (array baris teks) dan `error`. Log mencatat alasan setiap artikel yang tidak terbit otomatis, misalnya `⏸ Menunggu review #41: skor 6 di bawah 8, tidak ada gambar`.
 
 ### Berita mentah yang dikumpulkan
 `GET /api/admin/items?status=skipped&limit=50`. Status: `new`, `skipped` (tidak dipilih AI / kedaluwarsa), `processed` (sudah jadi artikel), `failed` (lihat `note`).
@@ -185,7 +187,61 @@ Run yang terputus karena server restart atau deploy ulang otomatis berubah menja
 `GET /api/admin/stats`
 
 ```json
-{ "byStatus": { "pending": 4, "published": 120, "rejected": 9, "draft": 1 }, "publishedToday": 6, "lastRun": Run }
+{ "byStatus": { "pending": 4, "published": 120, "rejected": 9, "draft": 1 }, "publishedToday": 6, "autoPublishedToday": 3, "lastRun": Run }
+```
+
+`publishedToday` dan `autoPublishedToday` dihitung sejak pukul 00.00 WIB.
+
+---
+
+## Terbit otomatis
+
+Artikel dari AI bisa langsung tayang tanpa review jika memenuhi **semua** syarat. Artikel yang tidak memenuhi tetap `pending`.
+
+### Lihat pengaturan
+`GET /api/admin/settings`
+
+```json
+{
+  "autoPublish": {
+    "enabled": false,
+    "minScore": 8,
+    "requireImage": true,
+    "checkImageLoads": true,
+    "categories": [],
+    "minWords": 200,
+    "maxPerDay": 10
+  }
+}
+```
+
+| Field | Arti |
+|---|---|
+| `enabled` | Saklar utama. `false` = semua artikel menunggu review. |
+| `minScore` | Skor AI minimal (1–10). |
+| `requireImage` | Artikel harus punya gambar. |
+| `checkImageLoads` | Server mengecek gambarnya benar-benar bisa dibuka (beberapa situs memblokir hotlink). |
+| `categories` | Kategori yang boleh terbit otomatis. Kosong = semua kategori. |
+| `minWords` | Panjang isi minimal (kata), 0–2000. |
+| `maxPerDay` | Maksimal artikel terbit otomatis per hari (WIB). `0` = tanpa batas. |
+
+### Ubah pengaturan
+`PATCH /api/admin/settings` hanya mengubah field yang dikirim:
+
+```json
+{ "autoPublish": { "enabled": true, "minScore": 7, "categories": ["rilis", "update"] } }
+```
+
+### Terapkan ke antrean sekarang
+`POST /api/admin/settings/apply?dryRun=1` mengecek artikel `pending` dengan aturan tersimpan tanpa menerbitkan apa pun (saklar `enabled` diabaikan di sini). Tanpa `dryRun`, artikel yang lolos langsung terbit.
+
+```json
+{
+  "dryRun": true,
+  "checked": 5,
+  "published": [{ "id": 41, "title": "..." }],
+  "waiting": [{ "id": 42, "title": "...", "reasons": ["skor 6 di bawah 8", "tidak ada gambar"] }]
+}
 ```
 
 ---
@@ -221,8 +277,11 @@ Isi `ADMIN_WEBHOOK_URL` di server. Setiap kali ada artikel baru menunggu review,
 
 ```
 POST <ADMIN_WEBHOOK_URL>
-{ "event": "articles.pending", "runId": 12, "count": 5, "articles": [{ "id": 40, "title": "..." }] }
+{ "event": "articles.pending", "runId": 12, "count": 3, "articles": [{ "id": 40, "title": "..." }],
+  "autoPublished": [{ "id": 41, "title": "..." }] }
 ```
+
+`count` dan `articles` hanya berisi artikel yang menunggu review; artikel yang terbit otomatis ada di `autoPublished`.
 
 Gunakan untuk mengirim push notification (misalnya lewat Firebase Cloud Messaging di backend kecil atau Cloud Function).
 

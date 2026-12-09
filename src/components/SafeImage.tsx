@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- images come from many external hosts */
 import { useEffect, useRef, useState } from "react";
+import { LogoMark } from "@/components/Logo";
 
 /**
  * <img> for external images. Sends no referrer (many news sites block hotlinking by Referer)
@@ -29,9 +30,7 @@ export function SafeImage({
 
   if (broken) {
     return (
-      <div className={`grid place-items-center bg-zinc-800 text-4xl text-zinc-600 ${className ?? ""}`} role="img" aria-label={alt}>
-        🎮
-      </div>
+      <ImagePlaceholder className={className} label={alt} />
     );
   }
   return (
@@ -44,5 +43,13 @@ export function SafeImage({
       onError={() => setBroken(true)}
       className={className}
     />
+  );
+}
+
+export function ImagePlaceholder({ className = "", label }: { className?: string; label?: string }) {
+  return (
+    <div className={`grid place-items-center bg-[#dde2ea] ${className}`} role={label ? "img" : undefined} aria-label={label || undefined}>
+      <LogoMark className="size-8 opacity-40 grayscale" />
+    </div>
   );
 }

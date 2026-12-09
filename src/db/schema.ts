@@ -96,6 +96,8 @@ export const articles = sqliteTable(
       .default("pending"),
     aiModel: text("ai_model"),
     rejectReason: text("reject_reason"),
+    /** Who published it: "admin" (manual) or "auto" (auto-publish rules). */
+    publishedBy: text("published_by", { enum: ["admin", "auto"] }),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
     ...timestamps,
   },
@@ -116,10 +118,20 @@ export const runs = sqliteTable("runs", {
   newItems: integer("new_items").notNull().default(0),
   selectedItems: integer("selected_items").notNull().default(0),
   generatedArticles: integer("generated_articles").notNull().default(0),
+  autoPublished: integer("auto_published").notNull().default(0),
   log: text("log", { mode: "json" }).$type<string[]>().notNull(),
   error: text("error"),
   startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
   finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+});
+
+/** App settings edited from the admin page (key → JSON value). */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value", { mode: "json" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
 });
 
 export type Source = typeof sources.$inferSelect;

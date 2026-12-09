@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import Markdown from "react-markdown";
-import { ArticleGrid } from "@/components/ArticleCard";
+import { ArticleGrid, SectionTitle } from "@/components/ArticleCard";
+import { CategoryTag } from "@/components/Category";
 import { SafeImage } from "@/components/SafeImage";
-import { categoryLabel } from "@/lib/categories";
 import { siteConfig } from "@/lib/config";
 import { formatDateTime, readingMinutes } from "@/lib/format";
 import { getArticleBySlug, getRelatedArticles } from "@/lib/queries";
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: PageProps<"/berita/[slug]">):
 
 export default function ArticlePage({ params }: PageProps<"/berita/[slug]">) {
   return (
-    <Suspense fallback={<div className="mx-auto h-96 max-w-3xl animate-pulse rounded-xl bg-zinc-900" />}>
+    <Suspense fallback={<div className="mx-auto h-[70vh] max-w-3xl animate-pulse rounded-2xl bg-[#dde2ea]" />}>
       <ArticleBody params={params} />
     </Suspense>
   );
@@ -64,23 +64,27 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
         />
-        <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
-          <Link href={`/kategori/${article.category}`} className="rounded bg-lime-400/15 px-2 py-0.5 font-semibold text-lime-300">
-            {categoryLabel(article.category)}
-          </Link>
-          <time dateTime={article.publishedAt?.toISOString()} className="text-zinc-400">
-            {formatDateTime(article.publishedAt)}
-          </time>
-          <span className="text-zinc-500">· {readingMinutes(article.content)} menit baca</span>
+        <CategoryTag slug={article.category} className="text-sm" />
+        <h1 className="font-wide mt-3 text-[1.9rem] leading-[1.08] font-extrabold text-balance sm:text-5xl">
+          {article.title}
+        </h1>
+        <p className="mt-4 text-lg text-muted sm:text-xl">{article.excerpt}</p>
+        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-1 border-y border-line py-3 text-sm text-muted">
+          <time dateTime={article.publishedAt?.toISOString()}>{formatDateTime(article.publishedAt)}</time>
+          <span>{readingMinutes(article.content)} menit baca</span>
+          {article.sourceName ? <span>Sumber: {article.sourceName}</span> : null}
         </div>
-        <h1 className="text-3xl font-black leading-tight sm:text-4xl">{article.title}</h1>
-        <p className="mt-4 text-lg text-zinc-400">{article.excerpt}</p>
 
         {article.imageUrl ? (
-          <figure className="mt-6">
-            <SafeImage src={article.imageUrl} alt={article.title} className="aspect-video w-full rounded-xl border border-white/10 object-cover" />
+          <figure className="mt-6 -mx-4 sm:mx-0">
+            <SafeImage
+              src={article.imageUrl}
+              alt={article.title}
+              loading="eager"
+              className="aspect-video w-full object-cover sm:rounded-2xl"
+            />
             {article.imageCredit ? (
-              <figcaption className="mt-2 text-xs text-zinc-500">Gambar: {article.imageCredit}</figcaption>
+              <figcaption className="mt-2 px-4 text-xs text-muted sm:px-0">Gambar: {article.imageCredit}</figcaption>
             ) : null}
           </figure>
         ) : null}
@@ -99,19 +103,27 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
         </div>
 
         {article.sourceUrl ? (
-          <p className="mt-8 rounded-lg border border-white/10 bg-zinc-900/60 p-4 text-sm text-zinc-400">
-            Sumber:{" "}
-            <a href={article.sourceUrl} target="_blank" rel="noopener nofollow" className="text-lime-300 underline">
+          <aside className="mt-10 rounded-2xl bg-surface p-5 text-sm">
+            <p className="font-semibold">Baca sumber aslinya</p>
+            <a
+              href={article.sourceUrl}
+              target="_blank"
+              rel="noopener nofollow"
+              className="mt-1 block break-words text-link underline underline-offset-4"
+            >
               {article.sourceName ?? new URL(article.sourceUrl).hostname}
             </a>
-          </p>
+          </aside>
         ) : null}
 
         {article.tags.length ? (
-          <ul className="mt-6 flex flex-wrap gap-2">
+          <ul className="mt-6 flex flex-wrap gap-2" aria-label="Tag">
             {article.tags.map((t) => (
               <li key={t}>
-                <Link href={`/tag/${t}`} className="rounded-full border border-white/15 px-3 py-1 text-sm text-zinc-300 hover:border-lime-400 hover:text-lime-300">
+                <Link
+                  href={`/tag/${t}`}
+                  className="block rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-medium hover:border-ink"
+                >
                   #{t}
                 </Link>
               </li>
@@ -121,8 +133,8 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
       </article>
 
       {related.length ? (
-        <section className="mt-14">
-          <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-zinc-400">Berita Terkait</h2>
+        <section className="mt-16 border-t border-line pt-10">
+          <SectionTitle>Berita terkait</SectionTitle>
           <ArticleGrid items={related} />
         </section>
       ) : null}

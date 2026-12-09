@@ -3,21 +3,14 @@ import Link from "next/link";
 export function Pagination({ page, totalPages, basePath }: { page: number; totalPages: number; basePath: string }) {
   if (totalPages <= 1) return null;
   const href = (p: number) => (p === 1 ? basePath : `${basePath}?page=${p}`);
+  const btn = "rounded-full border border-line bg-surface px-4 py-2 font-semibold hover:border-ink";
   return (
-    <nav className="mt-10 flex items-center justify-center gap-3 text-sm" aria-label="Halaman">
-      {page > 1 ? (
-        <Link href={href(page - 1)} className="rounded-lg border border-white/15 px-4 py-2 hover:bg-white/10">
-          ← Sebelumnya
-        </Link>
-      ) : null}
-      <span className="text-zinc-400">
+    <nav className="mt-10 flex items-center justify-between gap-3 text-sm sm:justify-center" aria-label="Halaman">
+      {page > 1 ? <Link href={href(page - 1)} className={btn}>Sebelumnya</Link> : <span />}
+      <span className="text-muted">
         Halaman {page} dari {totalPages}
       </span>
-      {page < totalPages ? (
-        <Link href={href(page + 1)} className="rounded-lg border border-white/15 px-4 py-2 hover:bg-white/10">
-          Berikutnya →
-        </Link>
-      ) : null}
+      {page < totalPages ? <Link href={href(page + 1)} className={btn}>Berikutnya</Link> : <span />}
     </nav>
   );
 }

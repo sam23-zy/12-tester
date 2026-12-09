@@ -8,6 +8,9 @@ import { collectSteamApp, findSteamImage } from "./collector/steam";
 import { readArticlePage } from "./collector/page";
 import type { RawItem } from "./collector/types";
 import { adminConfig, aiConfig } from "./config";
+import { setStatus } from "./articles";
+import { autoPublishBlockers, autoPublishedToday } from "./autopublish";
+import { getAutoPublishSettings } from "./settings";
 import { uniqueSlug } from "./slug";
 import { normalizeTag } from "./text";
 
@@ -43,7 +46,8 @@ export type PipelineResult =
       newItems: number;
       selectedItems: number;
       generatedArticles: number;
-      articles: { id: number; title: string }[];
+      autoPublished: number;
+      articles: { id: number; title: string; published: boolean }[];
     };
 
 /** Marks runs left "running" by a restart/redeploy as interrupted. */
@@ -114,11 +118,14 @@ async function executeRun(runId: number): Promise<PipelineResult> {
   const progress = () =>
     db.update(runs).set({ ...stats, log }).where(eq(runs.id, run.id)).catch(() => {});
 
-  const stats = { fetchedItems: 0, newItems: 0, selectedItems: 0, generatedArticles: 0 };
-  const created: { id: number; title: string }[] = [];
+  const stats = { fetchedItems: 0, newItems: 0, selectedItems: 0, generatedArticles: 0, autoPublished: 0 };
+  const created: { id: number; title: string; published: boolean }[] = [];
   let lastAiError: string | null = null;
 
   try {
+    const rules = await getAutoPublishSettings();
+    let publishedToday = rules.enabled ? await autoPublishedToday() : 0;
+
     // ---- 1. collect ------------------------------------------------------
     const enabled = await db.select().from(sources).where(eq(sources.enabled, true)).all();
     say(`Membaca ${enabled.length} sumber...`);
@@ -290,16 +297,38 @@ async function executeRun(runId: number): Promise<PipelineResult> {
               status: "pending",
               aiModel: usedModel(),
             })
-            .returning({ id: articles.id, title: articles.title })
+            .returning({
+              id: articles.id,
+              title: articles.title,
+              score: articles.score,
+              imageUrl: articles.imageUrl,
+              category: articles.category,
+              content: articles.content,
+            })
             .get();
 
           await db
             .update(sourceItems)
             .set({ status: "processed", note: null, updatedAt: new Date() })
             .where(eq(sourceItems.id, item.id));
-          created.push(article);
           stats.generatedArticles++;
           say(`✎ Artikel #${article.id}: ${article.title}`);
+
+          // ---- 6. auto-publish when the admin's rules allow it ------------
+          let published = false;
+          if (rules.enabled) {
+            const blockers = await autoPublishBlockers(article, rules, publishedToday);
+            if (blockers.length === 0) {
+              await setStatus(article.id, "published", { publishedBy: "auto" });
+              published = true;
+              publishedToday++;
+              stats.autoPublished++;
+              say(`🚀 Terbit otomatis #${article.id}`);
+            } else {
+              say(`⏸ Menunggu review #${article.id}: ${blockers.join(", ")}`);
+            }
+          }
+          created.push({ id: article.id, title: article.title, published });
           await progress();
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -325,7 +354,11 @@ async function executeRun(runId: number): Promise<PipelineResult> {
       }
     }
 
-    say(`Selesai: ${stats.generatedArticles} artikel baru menunggu review.`);
+    say(
+      `Selesai: ${stats.generatedArticles} artikel baru` +
+        (stats.autoPublished ? `, ${stats.autoPublished} terbit otomatis` : "") +
+        `, ${stats.generatedArticles - stats.autoPublished} menunggu review.`,
+    );
     await db
       .update(runs)
       .set({
@@ -351,13 +384,24 @@ async function executeRun(runId: number): Promise<PipelineResult> {
   }
 }
 
-async function notifyAdmin(runId: number, created: { id: number; title: string }[]) {
+async function notifyAdmin(
+  runId: number,
+  created: { id: number; title: string; published: boolean }[],
+) {
   if (!adminConfig.webhookUrl) return;
+  const pending = created.filter((a) => !a.published);
+  const published = created.filter((a) => a.published);
   try {
     await fetch(adminConfig.webhookUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ event: "articles.pending", runId, count: created.length, articles: created }),
+      body: JSON.stringify({
+        event: "articles.pending",
+        runId,
+        count: pending.length,
+        articles: pending.map(({ id, title }) => ({ id, title })),
+        autoPublished: published.map(({ id, title }) => ({ id, title })),
+      }),
       signal: AbortSignal.timeout(8000),
     });
   } catch (err) {
