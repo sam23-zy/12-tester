@@ -28,7 +28,12 @@ export const POST = handle(async (request: Request) => {
   if (!ext) throw new ApiError(400, "Format gambar harus JPG, PNG, WEBP atau GIF.");
   if (file.size > MAX_BYTES) throw new ApiError(400, "Ukuran gambar maksimal 4 MB.");
 
-  const cloudinary = cloudinaryConfig();
+  let cloudinary: ReturnType<typeof cloudinaryConfig>;
+  try {
+    cloudinary = cloudinaryConfig();
+  } catch (err) {
+    throw new ApiError(503, err instanceof Error ? err.message : "CLOUDINARY_URL tidak valid.");
+  }
   if (cloudinary) {
     try {
       return ok({ url: await uploadToCloudinary(file, cloudinary) }, { status: 201 });

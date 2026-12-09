@@ -8,10 +8,22 @@ type CloudinaryConfig = { cloudName: string; apiKey: string; apiSecret: string }
  * or CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET.
  */
 export function cloudinaryConfig(): CloudinaryConfig | null {
-  const url = process.env.CLOUDINARY_URL;
+  // Tolerates values pasted as `CLOUDINARY_URL=cloudinary://...` or wrapped in quotes.
+  const url = process.env.CLOUDINARY_URL?.trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/^CLOUDINARY_URL=/, "")
+    .replace(/^["']|["']$/g, "")
+    .trim();
   if (url) {
     const m = url.match(/^cloudinary:\/\/([^:]+):([^@]+)@(.+)$/);
-    if (m) return { apiKey: m[1], apiSecret: m[2], cloudName: m[3] };
+    if (m) {
+      if (/^\*+$/.test(m[2])) {
+        throw new Error(
+          "CLOUDINARY_URL masih berisi ********. Di dashboard Cloudinary, klik ikon mata untuk menampilkan API secret, lalu salin ulang.",
+        );
+      }
+      return { apiKey: m[1], apiSecret: m[2], cloudName: m[3] };
+    }
   }
   const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
   if (CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET) {

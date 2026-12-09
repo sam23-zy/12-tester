@@ -38,6 +38,19 @@ async function main() {
         "Buat token di dashboard Turso → database → Create Token, lalu isi DATABASE_AUTH_TOKEN.",
       ]);
     }
+    // Turso has two kinds of tokens. A Platform API token (organisation-wide) cannot open the database.
+    try {
+      const payload = JSON.parse(Buffer.from(authToken.split(".")[1] ?? "", "base64url").toString());
+      if (payload && (payload.scopes || payload.group_uuid || payload.org_id)) {
+        fail("DATABASE_AUTH_TOKEN yang dipakai adalah Platform API token Turso, bukan token database.", [
+          "Buka dashboard Turso → Databases → pilih database Anda → klik 'Create Token' (Read & Write).",
+          "Salin token itu ke DATABASE_AUTH_TOKEN.",
+          "Hapus (revoke) Platform API token tadi di Settings → API Tokens jika tidak dipakai.",
+        ]);
+      }
+    } catch {
+      // Not a readable JWT: let the connection test below report the problem.
+    }
     let host = url;
     try {
       host = new URL(url).host;
