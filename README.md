@@ -141,6 +141,8 @@ Endpoint `/api/cron/collect` langsung menjawab `202` lalu menjalankan AI di lata
 
 Iklan mati sampai `NEXT_PUBLIC_ADSENSE_CLIENT` diisi. Iklan hanya tampil di website publik, tidak di `/admin`.
 
+**Mode uji.** Isi `NEXT_PUBLIC_ADS_TEST=1` lalu deploy ulang untuk melihat letak iklan sebelum AdSense disetujui: setiap tempat iklan yang belum punya ID unit menampilkan kotak "Tempat iklan (mode uji)" (di beranda, di tengah artikel panjang, dan di akhir artikel). Unit iklan yang sudah punya ID diminta sebagai iklan uji (`data-adtest="on"`): tidak menghasilkan uang dan klik tidak dihitung, jadi aman diklik sendiri. **Kosongkan lagi setelah disetujui**, karena selama mode uji menyala iklan tidak menghasilkan uang.
+
 1. **Pakai domain sendiri dulu.** AdSense hanya menerima domain utama yang Anda miliki (misalnya `gameinfo.my.id`), bukan subdomain `*.onrender.com`. Beli domain, lalu di Render buka **Settings → Custom Domains** dan ikuti petunjuk DNS-nya. Isi `NEXT_PUBLIC_SITE_URL` dengan domain baru, lalu tambahkan domain itu juga di Google Search Console.
 2. **Daftar** di [adsense.google.com](https://adsense.google.com), lalu tambahkan domain Anda.
 3. **Pasang kode.** Di Render → Environment isi `NEXT_PUBLIC_ADSENSE_CLIENT` dengan ID penerbit (`ca-pub-...`), lalu **Manual Deploy**. Website otomatis memasang skrip AdSense, meta verifikasi, dan `/ads.txt`.

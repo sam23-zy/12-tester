@@ -92,7 +92,7 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
         ) : null}
 
         <ArticleText content={article.content} />
-        <AdSlot client={adsConfig.client} slot={adsConfig.slots.article} className="mt-10" />
+        <AdSlot client={adsConfig.client} slot={adsConfig.slots.article} test={adsConfig.test} className="mt-10" />
 
         {article.sourceUrl ? (
           <aside className="mt-10 rounded-2xl bg-surface p-5 text-sm">
@@ -141,11 +141,12 @@ const markdownComponents = {
   img: () => null,
 };
 
-/** Article body. Long articles get one ad between paragraphs, after the third block. */
+/** Article body. Long articles get one ad between paragraphs, after the third block (also in test mode). */
 function ArticleText({ content }: { content: string }) {
   const blocks = content.split(/\n{2,}/);
   const slot = adsConfig.slots.article;
-  if (!adsConfig.client || !slot || blocks.length < 7) {
+  const showAd = (adsConfig.client && slot) || adsConfig.test;
+  if (!showAd || blocks.length < 7) {
     return (
       <div className="prose-article mt-8">
         <Markdown components={markdownComponents}>{content}</Markdown>
@@ -160,7 +161,7 @@ function ArticleText({ content }: { content: string }) {
       <div className="prose-article mt-8">
         <Markdown components={markdownComponents}>{blocks.slice(0, cut).join("\n\n")}</Markdown>
       </div>
-      <AdSlot client={adsConfig.client} slot={slot} className="my-8" />
+      <AdSlot client={adsConfig.client} slot={slot} test={adsConfig.test} className="my-8" />
       <div className="prose-article">
         <Markdown components={markdownComponents}>{blocks.slice(cut).join("\n\n")}</Markdown>
       </div>

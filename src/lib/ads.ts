@@ -18,6 +18,12 @@ export const adsConfig = {
     home: clean(process.env.NEXT_PUBLIC_ADSENSE_SLOT_HOME).replace(/\D/g, ""),
     article: clean(process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE).replace(/\D/g, ""),
   },
+  /**
+   * Test mode (NEXT_PUBLIC_ADS_TEST=1): ad spots without a unit id show a marked placeholder so the
+   * layout can be checked, and real units are requested as test ads (no earnings, clicks not counted).
+   * Turn it off once AdSense approves the site.
+   */
+  test: /^(1|true|on|yes)$/i.test(clean(process.env.NEXT_PUBLIC_ADS_TEST)),
 };
 
 export const adsEnabled = adsConfig.client !== "";

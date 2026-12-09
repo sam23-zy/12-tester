@@ -74,7 +74,7 @@ async function Latest({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
           <LatestList items={side} />
         </div>
       </div>
-      <AdSlot client={adsConfig.client} slot={adsConfig.slots.home} />
+      <AdSlot client={adsConfig.client} slot={adsConfig.slots.home} test={adsConfig.test} />
       {rest.length ? (
         <section>
           <SectionTitle>Berita lainnya</SectionTitle>
