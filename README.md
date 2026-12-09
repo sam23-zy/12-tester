@@ -25,6 +25,17 @@ Website berita game yang isinya dikumpulkan dan ditulis oleh AI, ditinjau lewat 
 
 Semua sumber bisa ditambah atau dimatikan dari aplikasi admin (`/api/admin/sources`).
 
+## Halaman admin (web)
+
+Buka **`/admin`** di website Anda (misalnya `https://gameinfo-fjla.onrender.com/admin`), lalu masukkan `ADMIN_API_KEY`. Di halaman ini Anda bisa:
+
+- **⚡ Kumpulkan berita sekarang**: menjalankan AI tanpa menunggu jadwal
+- **Menunggu**: membaca artikel buatan AI, mengedit judul/isi/tag/kategori/gambar, lalu **✅ Publish** atau **❌ Tolak**
+- **Terbit / Draft / Ditolak**: mengelola artikel lain (tarik dari website, hapus)
+- **Log AI**: melihat hasil dan error setiap proses
+
+Halaman ini memakai Admin API yang sama dengan aplikasi admin nanti. Key disimpan di browser; klik **Keluar** di perangkat bersama.
+
 ## Admin API
 
 Dokumentasi lengkap untuk aplikasi admin: **[docs/API.md](docs/API.md)**
