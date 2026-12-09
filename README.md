@@ -102,14 +102,14 @@ Belum punya key AI? Isi `AI_MOCK=1` di `.env.local` untuk mencoba seluruh alur d
 1. Daftar di **render.com** pakai akun GitHub.
 2. Klik **New → Blueprint**, pilih repo ini. Render membaca `render.yaml` secara otomatis.
 3. Isi nilai yang diminta:
-   - `NEXT_PUBLIC_SITE_URL` → `https://gameinfo.onrender.com` (sesuaikan dengan nama service Anda)
+   - `NEXT_PUBLIC_SITE_URL` → boleh dikosongkan. Di Render, alamat asli service (misalnya `https://gameinfo-xxxx.onrender.com`) dipakai otomatis. Isi hanya jika memakai domain sendiri, misalnya `https://gameinfo.id`.
    - `DATABASE_URL`, `DATABASE_AUTH_TOKEN` → dari Turso
    - `GOOGLE_GENERATIVE_AI_API_KEY` → dari Google AI Studio
    - `CLOUDINARY_URL` → dari Cloudinary
 4. Klik **Apply**. Render menginstall, membuat tabel database, mengisi sumber berita, lalu menjalankan website (5–10 menit).
 5. `ADMIN_API_KEY` dan `CRON_SECRET` dibuat otomatis. Lihat nilainya di **Service → Environment**. `ADMIN_API_KEY` dipakai di aplikasi admin.
 
-> Jika URL service ternyata berbeda, ubah `NEXT_PUBLIC_SITE_URL` lalu klik **Manual Deploy** supaya link di sitemap dan RSS benar.
+> Link di sitemap, RSS dan pratinjau share memakai alamat itu. Setelah memasang domain sendiri, isi `NEXT_PUBLIC_SITE_URL` lalu klik **Manual Deploy**.
 
 ### 3. Jadwal otomatis di cron-job.org
 
@@ -117,8 +117,8 @@ Daftar di **cron-job.org**, lalu buat 2 cronjob:
 
 | Nama | URL | Jadwal | Header |
 |---|---|---|---|
-| Kumpulkan berita | `https://gameinfo.onrender.com/api/cron/collect` | Setiap 3 jam | `Authorization: Bearer <CRON_SECRET>` (di tab **Advanced → Headers**) |
-| Jaga server tetap bangun | `https://gameinfo.onrender.com/api/health` | Setiap 10 menit | (tidak perlu) |
+| Kumpulkan berita | `https://<nama-service>.onrender.com/api/cron/collect` | Setiap 3 jam | `Authorization: Bearer <CRON_SECRET>` (di tab **Advanced → Headers**) |
+| Jaga server tetap bangun | `https://<nama-service>.onrender.com/api/health` | Setiap 10 menit | (tidak perlu) |
 
 Paket gratis Render "tidur" setelah 15 menit tanpa pengunjung, dan butuh sekitar 1 menit untuk bangun. Cronjob kedua menjaganya tetap bangun. Kuota gratis Render (750 jam per bulan) cukup untuk 1 website yang menyala terus.
 
@@ -126,8 +126,8 @@ Endpoint `/api/cron/collect` langsung menjawab `202` lalu menjalankan AI di lata
 
 ### 4. Cek
 
-- Buka `https://gameinfo.onrender.com/api/health`. Harus muncul `{"ok":true,"db":true}`.
-- Jalankan AI sekali: `curl -X POST -H "Authorization: Bearer <ADMIN_API_KEY>" https://gameinfo.onrender.com/api/admin/collect`
+- Buka `https://<nama-service>.onrender.com/api/health`. Harus muncul `{"ok":true,"db":true}`.
+- Jalankan AI sekali: `curl -X POST -H "Authorization: Bearer <ADMIN_API_KEY>" https://<nama-service>.onrender.com/api/admin/collect`
 - Lihat antrean review: `GET /api/admin/articles?status=pending`
 
 ### Catatan paket gratis

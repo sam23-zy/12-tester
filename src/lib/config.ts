@@ -3,15 +3,34 @@ function int(value: string | undefined, fallback: number) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/**
+ * The site's public address, used in the sitemap, RSS, canonical links and share previews.
+ * On Render, RENDER_EXTERNAL_URL is the service's real address. It wins over a
+ * NEXT_PUBLIC_SITE_URL that points to a different *.onrender.com host (a typo or the
+ * README example left in place), but a custom domain in NEXT_PUBLIC_SITE_URL is kept.
+ */
+function siteUrl() {
+  const clean = (v: string | undefined) => v?.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "") || "";
+  const configured = clean(process.env.NEXT_PUBLIC_SITE_URL);
+  const render = clean(process.env.RENDER_EXTERNAL_URL);
+  if (render && (!configured || /\.onrender\.com$/i.test(hostOf(configured)))) return render;
+  return configured || "http://localhost:3000";
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
 export const siteConfig = {
   name: process.env.NEXT_PUBLIC_SITE_NAME || "GameInfo",
   description:
     process.env.NEXT_PUBLIC_SITE_DESCRIPTION ||
     "Berita game terbaru: rilis, update, esports, mobile, PC dan konsol.",
-  url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(
-    /\/$/,
-    "",
-  ),
+  url: siteUrl(),
   locale: process.env.NEXT_PUBLIC_SITE_LOCALE || "id-ID",
 };
 
