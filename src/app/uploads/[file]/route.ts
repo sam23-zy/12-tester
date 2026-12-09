@@ -9,7 +9,7 @@ const TYPES: Record<string, string> = {
   gif: "image/gif",
 };
 
-/** Serves images uploaded without Vercel Blob (local development or your own server). */
+/** Serves images uploaded without Cloudinary (local development only). */
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const { file } = await params;
   const match = file.match(/^[a-z0-9-]+\.(jpg|png|webp|gif)$/);

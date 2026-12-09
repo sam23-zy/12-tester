@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { put } from "@vercel/blob";
 import { ApiError, corsPreflight, handle, ok, requireAdmin } from "@/lib/api";
+import { cloudinaryConfig, uploadToCloudinary } from "@/lib/cloudinary";
 import { siteConfig } from "@/lib/config";
 import { UPLOAD_DIR } from "@/lib/uploads";
 
@@ -16,7 +16,8 @@ const TYPES: Record<string, string> = {
 /**
  * POST /api/admin/upload (multipart/form-data, field "file") → { url }
  * Then PATCH the article with { "imageUrl": url }.
- * Uses Vercel Blob when BLOB_READ_WRITE_TOKEN is set, otherwise the local .data/uploads folder (dev / own server).
+ * Uses Cloudinary when configured, otherwise the local .data/uploads folder (development only:
+ * on Render's free plan local files are wiped on every restart/deploy).
  */
 export const POST = handle(async (request: Request) => {
   requireAdmin(request);
@@ -27,15 +28,19 @@ export const POST = handle(async (request: Request) => {
   if (!ext) throw new ApiError(400, "Format gambar harus JPG, PNG, WEBP atau GIF.");
   if (file.size > MAX_BYTES) throw new ApiError(400, "Ukuran gambar maksimal 4 MB.");
 
-  const name = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const cloudinary = cloudinaryConfig();
+  if (cloudinary) {
+    try {
+      return ok({ url: await uploadToCloudinary(file, cloudinary) }, { status: 201 });
+    } catch (err) {
+      throw new ApiError(502, err instanceof Error ? err.message : "Upload gagal.");
+    }
+  }
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_LOCAL_UPLOADS !== "1") {
+    throw new ApiError(503, "Isi CLOUDINARY_URL di pengaturan server untuk upload gambar.");
+  }
 
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    const blob = await put(`articles/${name}`, file, { access: "public", contentType: file.type });
-    return ok({ url: blob.url }, { status: 201 });
-  }
-  if (process.env.VERCEL) {
-    throw new ApiError(503, "Hubungkan Vercel Blob (BLOB_READ_WRITE_TOKEN) untuk upload gambar.");
-  }
+  const name = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
   await mkdir(UPLOAD_DIR, { recursive: true });
   await writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
   return ok({ url: `${siteConfig.url}/uploads/${name}` }, { status: 201 });

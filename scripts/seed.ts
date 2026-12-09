@@ -1,5 +1,6 @@
 /**
- * Adds the default news sources. Safe to run more than once.
+ * Adds the default news sources the first time (when there are no sources yet).
+ * Safe to run on every deploy: sources you deleted in the admin app are not re-added.
  *   npm run db:seed
  * Add/remove sources later from the admin app (POST/PATCH/DELETE /api/admin/sources).
  */
@@ -25,6 +26,11 @@ const DEFAULT_SOURCES: { name: string; type: "rss" | "steam"; url: string }[] = 
 ];
 
 async function main() {
+  const existing = await db.select({ id: sources.id }).from(sources).limit(1).all();
+  if (existing.length > 0) {
+    console.log("Sumber berita sudah ada, seed dilewati.");
+    return;
+  }
   let added = 0;
   for (const s of DEFAULT_SOURCES) {
     const row = await db

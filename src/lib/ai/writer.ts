@@ -2,6 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { CATEGORIES, CATEGORY_SLUGS } from "../categories";
 import { aiConfig } from "../config";
+import { triageModel, writerLabel, writerModel } from "./model";
 
 /** Set AI_MOCK=1 to test the whole pipeline locally without an AI key. */
 const MOCK = process.env.AI_MOCK === "1";
@@ -54,7 +55,7 @@ export async function triage(
     .join("\n");
 
   const { output } = await generateText({
-    model: aiConfig.triageModel,
+    model: triageModel(),
     output: Output.object({ schema: triageSchema }),
     system: [
       "Kamu adalah redaktur senior situs berita game.",
@@ -132,7 +133,7 @@ export async function writeArticle(input: WriteInput): Promise<WrittenArticle> {
   ).join("\n");
 
   const { output } = await generateText({
-    model: aiConfig.model,
+    model: writerModel(),
     output: Output.object({ schema: articleSchema }),
     system: [
       `Kamu adalah jurnalis game profesional. Tulis artikel berita dalam ${aiConfig.language}.`,
@@ -180,4 +181,4 @@ function mockArticle(input: WriteInput): WrittenArticle {
   };
 }
 
-export const usedModel = () => (MOCK ? "mock" : aiConfig.model);
+export const usedModel = () => (MOCK ? "mock" : writerLabel());

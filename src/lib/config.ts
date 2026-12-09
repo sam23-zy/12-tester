@@ -16,13 +16,6 @@ export const siteConfig = {
 };
 
 export const aiConfig = {
-  /** Any AI Gateway model string, e.g. "anthropic/claude-sonnet-5.5" or "google/gemini-3-flash". */
-  model: process.env.AI_MODEL || "anthropic/claude-sonnet-5.5",
-  /** Cheaper/faster model used only to pick which news is worth writing. */
-  triageModel:
-    process.env.AI_TRIAGE_MODEL ||
-    process.env.AI_MODEL ||
-    "anthropic/claude-haiku-5.5",
   /** Language the articles are written in. */
   language: process.env.ARTICLE_LANGUAGE || "Bahasa Indonesia",
   /** Optional focus, e.g. "game mobile dan esports". Empty = all games. */

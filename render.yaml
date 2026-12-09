@@ -1,0 +1,36 @@
+# Render Blueprint: in the Render dashboard choose New → Blueprint and pick this repo.
+# Secrets marked "sync: false" are asked for when you create the Blueprint.
+services:
+  - type: web
+    name: gameinfo
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run db:setup && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_SITE_NAME
+        value: GameInfo
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false
+      - key: AI_PROVIDER
+        value: google
+      - key: GOOGLE_GENERATIVE_AI_API_KEY
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: ARTICLE_LANGUAGE
+        value: Bahasa Indonesia
+      - key: MAX_ARTICLES_PER_RUN
+        value: "5"

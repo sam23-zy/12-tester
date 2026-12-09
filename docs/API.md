@@ -58,7 +58,7 @@ Tanggal dikirim sebagai string ISO 8601 (UTC), contoh `"2026-12-09T16:50:24.904Z
   "seoDescription": "...",
   "score": 8,
   "status": "pending",
-  "aiModel": "anthropic/claude-sonnet-5.5",
+  "aiModel": "google/gemini-3.5-flash",
   "rejectReason": null,
   "publishedAt": null,
   "createdAt": "2026-12-09T16:50:12.000Z",
@@ -221,6 +221,8 @@ POST <ADMIN_WEBHOOK_URL>
 ```
 
 Gunakan untuk mengirim push notification (misalnya lewat Firebase Cloud Messaging di backend kecil atau Cloud Function).
+
+> Server di paket gratis Render bisa sedang "tidur". Request pertama setelah tidur bisa memakan waktu sekitar 1 menit. Atur timeout aplikasi cukup panjang, atau pakai cronjob `/api/health` (lihat README).
 
 ---
 

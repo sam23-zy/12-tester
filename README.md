@@ -13,7 +13,7 @@ Website berita game yang isinya dikumpulkan dan ditulis oleh AI, ditinjau lewat 
 
 ## Cara kerja pengumpulan data
 
-1. **Kumpulkan.** Setiap 3 jam, penjadwal memanggil `/api/cron/collect`. Server membaca semua sumber aktif:
+1. **Kumpulkan.** Setiap 3 jam, cron-job.org memanggil `/api/cron/collect`. Server membaca semua sumber aktif:
    - **RSS feed** media game (GameSpot, PC Gamer, Polygon, Eurogamer, Gematsu, Pocket Gamer, Dot Esports, PlayStation Blog, Xbox Wire)
    - **Steam News**, yaitu berita dan patch notes resmi per game (CS2, Dota 2, PUBG; bisa ditambah)
 
@@ -45,10 +45,10 @@ Dokumentasi lengkap untuk aplikasi admin: **[docs/API.md](docs/API.md)**
 ## Teknologi
 
 - **Next.js 16** (App Router, Cache Components). Halaman di-cache dan langsung diperbarui saat publish.
-- **AI SDK + Vercel AI Gateway**: bisa pakai Claude, Gemini, GPT, dll. hanya dengan mengganti `AI_MODEL`.
-- **SQLite / Turso** lewat Drizzle ORM. Lokal memakai file `local.db` tanpa setup.
-- **Vercel Blob** untuk upload gambar di production.
-- **Vercel Schedules** untuk menjalankan AI setiap 3 jam (`vercel.json`).
+- **AI SDK** dengan **Google Gemini** (default, ada kuota gratis). Bisa diganti ke Claude atau OpenAI lewat `AI_PROVIDER`.
+- **Turso** (SQLite di cloud) lewat Drizzle ORM. Lokal memakai file `local.db` tanpa setup.
+- **Cloudinary** untuk upload gambar.
+- **Render** untuk hosting, **cron-job.org** untuk jadwal otomatis.
 
 ## Menjalankan di komputer sendiri
 
@@ -56,7 +56,7 @@ Perlu Node.js 22 atau lebih baru.
 
 ```bash
 npm install
-cp .env.example .env.local      # lalu isi ADMIN_API_KEY, CRON_SECRET, AI_GATEWAY_API_KEY
+cp .env.example .env.local      # isi ADMIN_API_KEY, CRON_SECRET, GOOGLE_GENERATIVE_AI_API_KEY
 npm run db:setup                # buat tabel + sumber berita default
 npm run dev                     # buka http://localhost:3000
 ```
@@ -71,31 +71,61 @@ curl -X POST -H "Authorization: Bearer $ADMIN_API_KEY" http://localhost:3000/api
 
 Belum punya key AI? Isi `AI_MOCK=1` di `.env.local` untuk mencoba seluruh alur dengan artikel contoh.
 
-## Deploy ke Vercel
+## Deploy ke Render (gratis)
 
-1. Push repo ini ke GitHub, lalu import di vercel.com.
-2. **Database**: buat database Turso (Vercel Marketplace → Turso, atau turso.tech). Isi `DATABASE_URL` dan `DATABASE_AUTH_TOKEN`, lalu jalankan sekali dari komputer Anda:
-   ```bash
-   DATABASE_URL=libsql://... DATABASE_AUTH_TOKEN=... npm run db:setup
-   ```
-3. **AI**: aktifkan AI Gateway di dashboard Vercel (di Vercel autentikasinya otomatis), atau isi `AI_GATEWAY_API_KEY`.
-4. **Gambar**: buat Vercel Blob store dan hubungkan ke project (`BLOB_READ_WRITE_TOKEN` terisi otomatis).
-5. **Environment variables**: `ADMIN_API_KEY`, `CRON_SECRET` (buat acak dengan `openssl rand -hex 32`), `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SITE_NAME`.
-6. Deploy. Jadwal `collect-news` di `vercel.json` berjalan setiap 3 jam (WIB) di production.
+### 1. Siapkan akun dan key (semuanya gratis)
 
-Hosting lain (VPS, Railway, dll.) juga bisa. Jalankan `npm run build && npm start`, lalu buat cron yang memanggil:
+| Layanan | Yang diambil |
+|---|---|
+| **Google AI Studio** — aistudio.google.com/apikey | Klik **Create API key** → salin key (`GOOGLE_GENERATIVE_AI_API_KEY`) |
+| **Turso** — turso.tech | Buat database (pilih lokasi Singapore) → salin **Database URL** (`libsql://...`) dan buat **token** |
+| **Cloudinary** — cloudinary.com | Dashboard → salin **API environment variable** (`cloudinary://...`) |
 
-```
-GET https://domain-anda.com/api/cron/collect
-Authorization: Bearer <CRON_SECRET>
-```
+### 2. Buat web service di Render
+
+1. Daftar di **render.com** pakai akun GitHub.
+2. Klik **New → Blueprint**, pilih repo ini. Render membaca `render.yaml` secara otomatis.
+3. Isi nilai yang diminta:
+   - `NEXT_PUBLIC_SITE_URL` → `https://gameinfo.onrender.com` (sesuaikan dengan nama service Anda)
+   - `DATABASE_URL`, `DATABASE_AUTH_TOKEN` → dari Turso
+   - `GOOGLE_GENERATIVE_AI_API_KEY` → dari Google AI Studio
+   - `CLOUDINARY_URL` → dari Cloudinary
+4. Klik **Apply**. Render menginstall, membuat tabel database, mengisi sumber berita, lalu menjalankan website (5–10 menit).
+5. `ADMIN_API_KEY` dan `CRON_SECRET` dibuat otomatis. Lihat nilainya di **Service → Environment**. `ADMIN_API_KEY` dipakai di aplikasi admin.
+
+> Jika URL service ternyata berbeda, ubah `NEXT_PUBLIC_SITE_URL` lalu klik **Manual Deploy** supaya link di sitemap dan RSS benar.
+
+### 3. Jadwal otomatis di cron-job.org
+
+Daftar di **cron-job.org**, lalu buat 2 cronjob:
+
+| Nama | URL | Jadwal | Header |
+|---|---|---|---|
+| Kumpulkan berita | `https://gameinfo.onrender.com/api/cron/collect` | Setiap 3 jam | `Authorization: Bearer <CRON_SECRET>` (di tab **Advanced → Headers**) |
+| Jaga server tetap bangun | `https://gameinfo.onrender.com/api/health` | Setiap 10 menit | (tidak perlu) |
+
+Paket gratis Render "tidur" setelah 15 menit tanpa pengunjung, dan butuh sekitar 1 menit untuk bangun. Cronjob kedua menjaganya tetap bangun. Kuota gratis Render (750 jam per bulan) cukup untuk 1 website yang menyala terus.
+
+Endpoint `/api/cron/collect` langsung menjawab `202` lalu menjalankan AI di latar belakang. Jadi tidak masalah walaupun cron-job.org hanya menunggu 30 detik. Hasilnya bisa dilihat di `GET /api/admin/runs`.
+
+### 4. Cek
+
+- Buka `https://gameinfo.onrender.com/api/health`. Harus muncul `{"ok":true,"db":true}`.
+- Jalankan AI sekali: `curl -X POST -H "Authorization: Bearer <ADMIN_API_KEY>" https://gameinfo.onrender.com/api/admin/collect`
+- Lihat antrean review: `GET /api/admin/articles?status=pending`
+
+### Catatan paket gratis
+
+- **Gemini gratis** punya batas request per menit dan per hari. Dengan pengaturan default (5 artikel tiap 3 jam), batas itu biasanya cukup. Jika muncul error kuota di `/api/admin/runs`, kecilkan `MAX_ARTICLES_PER_RUN`. Data di paket gratis Gemini dapat dipakai Google untuk melatih model. Upgrade ke paket berbayar jika itu jadi masalah.
+- Batas paket gratis setiap layanan bisa berubah. Cek halaman harga masing-masing.
 
 ## Pengaturan penting (`.env.local`)
 
 | Variable | Default | Keterangan |
 |---|---|---|
-| `AI_MODEL` | `anthropic/claude-sonnet-5.5` | Model penulis artikel |
-| `AI_TRIAGE_MODEL` | `anthropic/claude-haiku-5.5` | Model pemilih berita (lebih murah) |
+| `AI_PROVIDER` | `google` | `google`, `anthropic` atau `openai` |
+| `AI_MODEL` | `gemini-3.5-flash` | Model penulis artikel |
+| `AI_TRIAGE_MODEL` | `gemini-3.5-flash-lite` | Model pemilih berita (lebih murah) |
 | `ARTICLE_LANGUAGE` | `Bahasa Indonesia` | Bahasa artikel |
 | `NEWS_FOCUS` | (kosong) | Fokus berita, contoh `game mobile dan esports` |
 | `MAX_ARTICLES_PER_RUN` | `5` | Artikel per proses (5 × 8 kali sehari ≈ 40 kandidat per hari) |
