@@ -57,6 +57,7 @@ export async function triage(
   const { output } = await generateText({
     model: triageModel(),
     output: Output.object({ schema: triageSchema }),
+    timeout: { totalMs: 120_000 },
     system: [
       "Kamu adalah redaktur senior situs berita game.",
       `Tugasmu memilih maksimal ${limit} berita yang paling layak diterbitkan dari daftar kandidat.`,
@@ -135,6 +136,7 @@ export async function writeArticle(input: WriteInput): Promise<WrittenArticle> {
   const { output } = await generateText({
     model: writerModel(),
     output: Output.object({ schema: articleSchema }),
+    timeout: { totalMs: 150_000 },
     system: [
       `Kamu adalah jurnalis game profesional. Tulis artikel berita dalam ${aiConfig.language}.`,
       "Aturan penulisan:",

@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { handle, ok, requireCron } from "@/lib/api";
-import { runPipeline } from "@/lib/pipeline";
+import { runPipeline, startPipeline } from "@/lib/pipeline";
 
 export const maxDuration = 300;
 
@@ -17,14 +17,16 @@ async function run(request: Request) {
   if (new URL(request.url).searchParams.get("wait") === "1") {
     return ok(await runPipeline("cron"));
   }
+  const started = await startPipeline("cron");
+  if (started.skipped) return ok(started.result);
   after(async () => {
     try {
-      await runPipeline("cron");
+      await started.execute();
     } catch (err) {
       console.error("[cron] pipeline gagal", err);
     }
   });
-  return ok({ started: true }, { status: 202 });
+  return ok({ started: true, runId: started.runId }, { status: 202 });
 }
 
 export const GET = handle(run);

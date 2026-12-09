@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- images come from many external hosts */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { CATEGORIES, categoryLabel } from "@/lib/categories";
 
@@ -179,24 +179,66 @@ function Dashboard({ apiKey, onLogout }: { apiKey: string; onLogout: () => void 
     void refresh();
   }, [refresh]);
 
+  const watching = useRef<number | null>(null);
+  const watchRun = useCallback(
+    async (runId: number) => {
+      if (watching.current === runId) return;
+      watching.current = runId;
+      setCollecting(true);
+      try {
+        // Poll the run until it finishes, showing the latest log line.
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 4000));
+          const latest = await api<Run[]>("/runs?limit=5");
+          const run = latest.find((r) => r.id === runId);
+          if (!run) break;
+          if (run.status === "running") {
+            const last = run.log.at(-1)?.replace(/^\S+\s/, "") ?? "Memulai...";
+            setMessage({ text: `⏳ AI bekerja: ${last}` });
+            continue;
+          }
+          setMessage(
+            run.status === "success"
+              ? { text: `Selesai: ${run.newItems} berita baru ditemukan, ${run.generatedArticles} artikel siap direview.` }
+              : { text: `Gagal: ${run.error ?? "lihat Log AI"}`, error: true },
+          );
+          break;
+        }
+      } catch (err) {
+        setMessage({ text: err instanceof Error ? err.message : "Gagal memantau proses", error: true });
+      } finally {
+        watching.current = null;
+        setCollecting(false);
+        await refresh();
+      }
+    },
+    [api, refresh],
+  );
+
+  // If a run is already in progress when the page opens (scheduled run, or after a reload), follow it.
+  const runningId = stats?.lastRun?.status === "running" ? stats.lastRun.id : null;
+  useEffect(() => {
+    // Polling the server is an external subscription, so starting it from an effect is intended.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (runningId !== null) void watchRun(runningId);
+  }, [runningId, watchRun]);
+
   async function collect() {
     setCollecting(true);
-    setMessage({ text: "AI sedang mengumpulkan dan menulis berita (1–3 menit)..." });
+    setMessage({ text: "⏳ Memulai AI..." });
     try {
-      const r = await api<{ skipped: boolean; reason?: string; newItems?: number; generatedArticles?: number }>(
-        "/collect",
+      const r = await api<{ started?: boolean; skipped?: boolean; reason?: string; runId: number }>(
+        "/collect?background=1",
         { method: "POST" },
       );
-      setMessage({
-        text: r.skipped
-          ? (r.reason ?? "Dilewati")
-          : `Selesai: ${r.newItems} berita baru ditemukan, ${r.generatedArticles} artikel siap direview.`,
-      });
+      if (r.skipped) {
+        // Another run is in progress (e.g. the scheduled one): follow it instead.
+        setMessage({ text: `${r.reason} Menunggu proses itu selesai...` });
+      }
       setTab("pending");
-      await refresh();
+      await watchRun(r.runId);
     } catch (err) {
       setMessage({ text: err instanceof Error ? err.message : "Gagal", error: true });
-    } finally {
       setCollecting(false);
     }
   }

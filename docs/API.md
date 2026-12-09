@@ -171,6 +171,10 @@ Bisa memakan waktu 1–3 menit. Atur timeout request di aplikasi minimal 300 det
 
 Jika ada proses lain yang masih berjalan: `{ "skipped": true, "reason": "...", "runId": 11 }`.
 
+**Mode latar belakang (disarankan untuk aplikasi HP):** `POST /api/admin/collect?background=1` langsung menjawab `202` `{ "started": true, "runId": 12 }`. Pantau progres dengan `GET /api/admin/runs?limit=5` setiap beberapa detik sampai `status` run itu bukan `running` lagi. `log` terisi secara langsung selama proses berjalan.
+
+Run yang terputus karena server restart atau deploy ulang otomatis berubah menjadi `status: "error"` dengan pesan "Terputus".
+
 ### Riwayat proses dan log
 `GET /api/admin/runs?limit=20`. Tiap run memiliki `status`, jumlah item, `log` (array baris teks) dan `error`.
 

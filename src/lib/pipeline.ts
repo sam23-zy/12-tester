@@ -10,7 +10,14 @@ import { adminConfig, aiConfig } from "./config";
 import { uniqueSlug } from "./slug";
 import { normalizeTag } from "./text";
 
-const RUN_LOCK_MINUTES = 10;
+/** A run still marked "running" after this long is treated as dead. */
+const RUN_STALE_MINUTES = 20;
+
+/**
+ * Runs started by this server process. The app runs as a single server (Render), so a run that
+ * the database says is "running" but isn't in this set was cut off by a restart or redeploy.
+ */
+const activeRuns = new Set<number>();
 
 async function collectSource(source: Source): Promise<RawItem[]> {
   return source.type === "steam"
@@ -26,33 +33,85 @@ async function collectSource(source: Source): Promise<RawItem[]> {
  *  4. image     — official Steam art for the game when possible, else the source's image (credited)
  *  5. review    — article is saved with status "pending" for the admin app to publish or reject
  */
-export async function runPipeline(trigger: "cron" | "manual") {
-  // Simple lock so overlapping runs (cron + manual) don't write the same articles twice.
+export type PipelineResult =
+  | { skipped: true; reason: string; runId: number }
+  | {
+      skipped: false;
+      runId: number;
+      fetchedItems: number;
+      newItems: number;
+      selectedItems: number;
+      generatedArticles: number;
+      articles: { id: number; title: string }[];
+    };
+
+/** Marks runs left "running" by a restart/redeploy as interrupted. */
+export async function closeOrphanedRuns() {
+  const stuck = await db
+    .select({ id: runs.id, startedAt: runs.startedAt })
+    .from(runs)
+    .where(eq(runs.status, "running"))
+    .all();
+  const staleBefore = Date.now() - RUN_STALE_MINUTES * 60_000;
+  for (const r of stuck) {
+    if (activeRuns.has(r.id) && r.startedAt.getTime() > staleBefore) continue;
+    await db
+      .update(runs)
+      .set({
+        status: "error",
+        error: "Terputus (server restart atau deploy ulang saat proses berjalan).",
+        finishedAt: new Date(),
+      })
+      .where(eq(runs.id, r.id));
+  }
+}
+
+/**
+ * Starts a run: checks that none is in progress, creates the run row, and returns the work to do.
+ * Callers either await `execute()` or hand it to `after()` to run in the background.
+ */
+export async function startPipeline(trigger: "cron" | "manual") {
+  await closeOrphanedRuns();
   const running = await db
     .select({ id: runs.id })
     .from(runs)
-    .where(
-      and(
-        eq(runs.status, "running"),
-        gte(runs.startedAt, new Date(Date.now() - RUN_LOCK_MINUTES * 60_000)),
-      ),
-    )
+    .where(eq(runs.status, "running"))
     .get();
   if (running) {
-    return { skipped: true as const, reason: "Masih ada proses yang berjalan.", runId: running.id };
+    return {
+      skipped: true as const,
+      result: { skipped: true as const, reason: "Masih ada proses yang berjalan.", runId: running.id },
+    };
   }
-
-  const log: string[] = [];
-  const say = (msg: string) => {
-    log.push(`${new Date().toISOString()} ${msg}`);
-    console.log(`[pipeline] ${msg}`);
-  };
-
   const run = await db
     .insert(runs)
     .values({ trigger, log: [], startedAt: new Date() })
     .returning()
     .get();
+  activeRuns.add(run.id);
+  return {
+    skipped: false as const,
+    runId: run.id,
+    execute: () => executeRun(run.id).finally(() => activeRuns.delete(run.id)),
+  };
+}
+
+/** Starts and waits for a run. */
+export async function runPipeline(trigger: "cron" | "manual"): Promise<PipelineResult> {
+  const started = await startPipeline(trigger);
+  return started.skipped ? started.result : started.execute();
+}
+
+async function executeRun(runId: number): Promise<PipelineResult> {
+  const run = { id: runId };
+  const log: string[] = [];
+  const say = (msg: string) => {
+    log.push(`${new Date().toISOString()} ${msg}`);
+    console.log(`[pipeline] ${msg}`);
+  };
+  /** Saves log and counters so the admin page can show live progress. */
+  const progress = () =>
+    db.update(runs).set({ ...stats, log }).where(eq(runs.id, run.id)).catch(() => {});
 
   const stats = { fetchedItems: 0, newItems: 0, selectedItems: 0, generatedArticles: 0 };
   const created: { id: number; title: string }[] = [];
@@ -61,6 +120,7 @@ export async function runPipeline(trigger: "cron" | "manual") {
     // ---- 1. collect ------------------------------------------------------
     const enabled = await db.select().from(sources).where(eq(sources.enabled, true)).all();
     say(`Membaca ${enabled.length} sumber...`);
+    await progress();
     const minDate = new Date(Date.now() - aiConfig.maxItemAgeHours * 3600_000);
 
     const results = await Promise.allSettled(enabled.map((s) => collectSource(s)));
@@ -105,6 +165,8 @@ export async function runPipeline(trigger: "cron" | "manual") {
         .where(eq(sources.id, source.id));
     }
 
+    await progress();
+
     // ---- 2. triage -------------------------------------------------------
     const candidates = await db
       .select({
@@ -143,6 +205,7 @@ export async function runPipeline(trigger: "cron" | "manual") {
         .all();
 
       say(`AI memilih dari ${candidates.length} kandidat...`);
+      await progress();
       const picks = await triage(
         candidates,
         recent.map((r) => r.title),
@@ -150,6 +213,7 @@ export async function runPipeline(trigger: "cron" | "manual") {
       );
       stats.selectedItems = picks.length;
       say(`AI memilih ${picks.length} berita.`);
+      await progress();
 
       const pickedIds = new Set(picks.map((p) => p.id));
       const notPicked = candidates.filter((c) => !pickedIds.has(c.id)).map((c) => c.id);
@@ -180,6 +244,8 @@ export async function runPipeline(trigger: "cron" | "manual") {
         if (!item) continue;
 
         try {
+          say(`Menulis: ${item.title}`);
+          await progress();
           const page =
             item.sourceType === "rss"
               ? await readArticlePage(item.url)
@@ -232,6 +298,7 @@ export async function runPipeline(trigger: "cron" | "manual") {
           created.push(article);
           stats.generatedArticles++;
           say(`✎ Artikel #${article.id}: ${article.title}`);
+          await progress();
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           say(`✗ Gagal menulis "${item.title}": ${message}`);
@@ -239,6 +306,7 @@ export async function runPipeline(trigger: "cron" | "manual") {
             .update(sourceItems)
             .set({ status: "failed", note: message.slice(0, 500), updatedAt: new Date() })
             .where(eq(sourceItems.id, item.id));
+          await progress();
         }
       }
     }
