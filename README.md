@@ -14,8 +14,10 @@ Website berita game yang isinya dikumpulkan dan ditulis oleh AI, ditinjau lewat 
 ## Cara kerja pengumpulan data
 
 1. **Kumpulkan.** Setiap 3 jam, cron-job.org memanggil `/api/cron/collect`. Server membaca semua sumber aktif:
-   - **RSS feed** media game (GameSpot, PC Gamer, Polygon, Eurogamer, Gematsu, Pocket Gamer, PlayStation Blog, Xbox Wire)
-   - **Steam News**, yaitu berita dan patch notes resmi per game (CS2, Dota 2, PUBG; bisa ditambah)
+   - **RSS feed** media game: umum (IGN, GameSpot, Kotaku, Polygon, Eurogamer, GamesRadar+, VGC, The Verge, Destructoid, Siliconera, Gematsu), PC (PC Gamer, Rock Paper Shotgun, PCGamesN), konsol (PlayStation Blog, Push Square, Xbox Wire, Pure Xbox, Nintendo Life), mobile (Pocket Gamer, Pocket Tactics, GamingonPhone, Droid Gamers), esports (Dexerto, Esports Insider), industri (GamesIndustry.biz, Game Developer, PocketGamer.biz), dan media Indonesia (Jagat Play, Gamebrott, Gamedaim)
+   - **Steam News**, yaitu berita dan patch notes resmi per game (CS2, Dota 2, PUBG, Apex Legends, Marvel Rivals, Monster Hunter Wilds, Black Myth: Wukong, Path of Exile 2; bisa ditambah)
+
+   Sumber default baru otomatis ditambahkan saat deploy, tanpa mengembalikan sumber yang sudah Anda hapus. Setiap proses AI melihat maksimal 120 judul, diambil bergiliran dari tiap sumber supaya situs yang sangat aktif tidak mendominasi.
 
    Hanya berita dari 48 jam terakhir yang diambil, dan URL yang sudah pernah diambil dilewati.
 2. **Pilih.** Satu panggilan AI (model murah) melihat semua judul baru dan memilih maksimal 5 yang paling layak. AI melewati diskon kecil, opini, guide, duplikat, dan topik yang sudah pernah dimuat.

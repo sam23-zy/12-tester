@@ -14,6 +14,36 @@ import { getAutoPublishSettings } from "./settings";
 import { uniqueSlug } from "./slug";
 import { normalizeTag } from "./text";
 
+/** Headlines shown to the AI per run. The rest stay "new" for the next run (until they expire). */
+const MAX_CANDIDATES = 120;
+
+/**
+ * Picks up to `max` items, taking the newest from each source in turn, so busy feeds
+ * (dozens of posts a day) don't crowd out smaller ones. Input must be sorted newest first.
+ */
+export function fairShare<T extends { sourceId: number }>(items: T[], max: number): T[] {
+  const bySource = new Map<number, T[]>();
+  for (const it of items) {
+    const list = bySource.get(it.sourceId);
+    if (list) list.push(it);
+    else bySource.set(it.sourceId, [it]);
+  }
+  const queues = [...bySource.values()];
+  const picked: T[] = [];
+  for (let round = 0; picked.length < max; round++) {
+    let any = false;
+    for (const q of queues) {
+      if (round < q.length) {
+        any = true;
+        picked.push(q[round]);
+        if (picked.length === max) break;
+      }
+    }
+    if (!any) break;
+  }
+  return picked;
+}
+
 /** A run still marked "running" after this long is treated as dead. */
 const RUN_STALE_MINUTES = 20;
 
@@ -177,12 +207,13 @@ async function executeRun(runId: number): Promise<PipelineResult> {
     await progress();
 
     // ---- 2. triage -------------------------------------------------------
-    const candidates = await db
+    const waiting = await db
       .select({
         id: sourceItems.id,
         title: sourceItems.title,
         summary: sourceItems.summary,
         source: sources.name,
+        sourceId: sourceItems.sourceId,
       })
       .from(sourceItems)
       .innerJoin(sources, eq(sources.id, sourceItems.sourceId))
@@ -193,8 +224,9 @@ async function executeRun(runId: number): Promise<PipelineResult> {
         ),
       )
       .orderBy(desc(sourceItems.publishedAt), desc(sourceItems.id))
-      .limit(80)
+      .limit(1000)
       .all();
+    const candidates = fairShare(waiting, MAX_CANDIDATES);
 
     // Old unpicked items are dropped so the queue doesn't grow forever.
     await db
