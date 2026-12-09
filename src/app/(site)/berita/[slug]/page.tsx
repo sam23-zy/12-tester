@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import Markdown from "react-markdown";
+import { AdSlot } from "@/components/Ads";
 import { ArticleGrid, SectionTitle } from "@/components/ArticleCard";
 import { CategoryTag } from "@/components/Category";
 import { SafeImage } from "@/components/SafeImage";
+import { adsConfig } from "@/lib/ads";
 import { siteConfig } from "@/lib/config";
 import { formatDateTime, readingMinutes } from "@/lib/format";
 import { getArticleBySlug, getRelatedArticles } from "@/lib/queries";
@@ -89,18 +91,8 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
           </figure>
         ) : null}
 
-        <div className="prose-article mt-8">
-          <Markdown
-            components={{
-              a: ({ href, children }) => (
-                <a href={href} target="_blank" rel="noopener nofollow ugc">{children}</a>
-              ),
-              img: () => null,
-            }}
-          >
-            {article.content}
-          </Markdown>
-        </div>
+        <ArticleText content={article.content} />
+        <AdSlot client={adsConfig.client} slot={adsConfig.slots.article} className="mt-10" />
 
         {article.sourceUrl ? (
           <aside className="mt-10 rounded-2xl bg-surface p-5 text-sm">
@@ -138,6 +130,40 @@ async function ArticleBody({ params }: Pick<PageProps<"/berita/[slug]">, "params
           <ArticleGrid items={related} />
         </section>
       ) : null}
+    </>
+  );
+}
+
+const markdownComponents = {
+  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
+    <a href={href} target="_blank" rel="noopener nofollow ugc">{children}</a>
+  ),
+  img: () => null,
+};
+
+/** Article body. Long articles get one ad between paragraphs, after the third block. */
+function ArticleText({ content }: { content: string }) {
+  const blocks = content.split(/\n{2,}/);
+  const slot = adsConfig.slots.article;
+  if (!adsConfig.client || !slot || blocks.length < 7) {
+    return (
+      <div className="prose-article mt-8">
+        <Markdown components={markdownComponents}>{content}</Markdown>
+      </div>
+    );
+  }
+  // Don't split right before a heading's text: cut after a paragraph, not after a "## Title" line.
+  let cut = 3;
+  while (cut < blocks.length - 2 && /^#{1,6}\s/.test(blocks[cut - 1].trim())) cut++;
+  return (
+    <>
+      <div className="prose-article mt-8">
+        <Markdown components={markdownComponents}>{blocks.slice(0, cut).join("\n\n")}</Markdown>
+      </div>
+      <AdSlot client={adsConfig.client} slot={slot} className="my-8" />
+      <div className="prose-article">
+        <Markdown components={markdownComponents}>{blocks.slice(cut).join("\n\n")}</Markdown>
+      </div>
     </>
   );
 }

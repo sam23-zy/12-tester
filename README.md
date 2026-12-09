@@ -135,6 +135,21 @@ Endpoint `/api/cron/collect` langsung menjawab `202` lalu menjalankan AI di lata
 - **Gemini gratis** punya batas request per menit dan per hari. Dengan pengaturan default (5 artikel tiap 3 jam), batas itu biasanya cukup. Jika muncul error kuota di `/api/admin/runs`, kecilkan `MAX_ARTICLES_PER_RUN`. Data di paket gratis Gemini dapat dipakai Google untuk melatih model. Upgrade ke paket berbayar jika itu jadi masalah.
 - Batas paket gratis setiap layanan bisa berubah. Cek halaman harga masing-masing.
 
+## Iklan (Google AdSense)
+
+Iklan mati sampai `NEXT_PUBLIC_ADSENSE_CLIENT` diisi. Iklan hanya tampil di website publik, tidak di `/admin`.
+
+1. **Pakai domain sendiri dulu.** AdSense hanya menerima domain utama yang Anda miliki (misalnya `gameinfo.my.id`), bukan subdomain `*.onrender.com`. Beli domain, lalu di Render buka **Settings → Custom Domains** dan ikuti petunjuk DNS-nya. Isi `NEXT_PUBLIC_SITE_URL` dengan domain baru, lalu tambahkan domain itu juga di Google Search Console.
+2. **Daftar** di [adsense.google.com](https://adsense.google.com), lalu tambahkan domain Anda.
+3. **Pasang kode.** Di Render → Environment isi `NEXT_PUBLIC_ADSENSE_CLIENT` dengan ID penerbit (`ca-pub-...`), lalu **Manual Deploy**. Website otomatis memasang skrip AdSense, meta verifikasi, dan `/ads.txt`.
+4. **Verifikasi** di AdSense, lalu tunggu review (beberapa hari sampai beberapa minggu).
+5. **Setelah disetujui**, nyalakan **Iklan otomatis** di AdSense, atau buat unit iklan *Display* lalu isi ID-nya:
+   - `NEXT_PUBLIC_ADSENSE_SLOT_HOME`: di beranda, di bawah berita utama
+   - `NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE`: di tengah artikel panjang dan di akhir artikel
+6. Di AdSense → **Privasi & pesan**, aktifkan pesan persetujuan (consent) untuk pengunjung dari Eropa/Inggris.
+
+Agar cepat disetujui: punya cukup banyak artikel (misalnya 20–30), edit artikel AI supaya tidak terasa seperti salinan, dan pastikan halaman Tentang, Kontak (isi `NEXT_PUBLIC_CONTACT_EMAIL`) dan Privasi lengkap.
+
 ## Pengaturan penting (`.env.local`)
 
 | Variable | Default | Keterangan |

@@ -8,7 +8,9 @@ import {
   LeadStory,
   SectionTitle,
 } from "@/components/ArticleCard";
+import { AdSlot } from "@/components/Ads";
 import { Pagination, pageFromSearch } from "@/components/Pagination";
+import { adsConfig } from "@/lib/ads";
 import { getLatestArticles, getPopularTags } from "@/lib/queries";
 
 export default function HomePage({ searchParams }: PageProps<"/">) {
@@ -72,6 +74,7 @@ async function Latest({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
           <LatestList items={side} />
         </div>
       </div>
+      <AdSlot client={adsConfig.client} slot={adsConfig.slots.home} />
       {rest.length ? (
         <section>
           <SectionTitle>Berita lainnya</SectionTitle>
