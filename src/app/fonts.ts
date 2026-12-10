@@ -1,10 +1,20 @@
 import localFont from "next/font/local";
 
-/** Archivo, self-hosted. Variable in weight and width: headlines use the wide cut. */
-export const archivo = localFont({
-  src: "../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2",
-  variable: "--font-archivo",
-  weight: "100 900",
+/** Schibsted Grotesk: headlines and interface. A grotesk drawn for a news publisher. */
+export const grotesk = localFont({
+  src: "../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2",
+  variable: "--font-grotesk",
+  weight: "400 900",
   display: "swap",
-  declarations: [{ prop: "font-stretch", value: "62% 125%" }],
+});
+
+/** Source Serif 4: article text and summaries, with optical sizes for small and large text. */
+export const serif = localFont({
+  src: [
+    { path: "../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2", style: "normal" },
+    { path: "../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-italic.woff2", style: "italic" },
+  ],
+  variable: "--font-serif",
+  weight: "200 900",
+  display: "swap",
 });

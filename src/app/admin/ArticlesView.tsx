@@ -191,7 +191,7 @@ function Stat({
     <div className={`rounded-2xl px-4 py-3 ${highlight ? "bg-ink text-white" : "bg-surface"}`}>
       <dt className={`text-xs ${highlight ? "text-white/70" : "text-muted"}`}>{label}</dt>
       <dd
-        className={`font-wide mt-0.5 font-extrabold tabular-nums ${small ? "text-sm sm:text-base" : "text-2xl"} ${tone === "bad" ? "text-bad" : ""}`}
+        className={`font-wide mt-0.5 font-extrabold ${small ? "text-sm sm:text-base" : "text-2xl tabular-nums"} ${tone === "bad" ? "text-bad" : ""}`}
       >
         {value}
       </dd>

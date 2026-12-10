@@ -24,7 +24,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         <SocialBar />
       </Suspense>
       <Header />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-12 sm:px-6 sm:pt-8">{children}</main>
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-5 pb-16 sm:px-6 sm:pt-7 sm:pb-20">{children}</main>
       <Footer />
     </>
   );

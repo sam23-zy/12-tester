@@ -1,39 +1,33 @@
 import Link from "next/link";
-import { CategoryDot } from "@/components/Category";
+import { Suspense } from "react";
+import { CategoryNav, CategoryTabs } from "@/components/CategoryNav";
 import { Wordmark } from "@/components/Wordmark";
-import { CATEGORIES } from "@/lib/categories";
 
 export function Header() {
   return (
-    <header className="bg-ink text-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-        <Link href="/" aria-label="Beranda">
-          <Wordmark />
-        </Link>
-        <a href="/feed.xml" className="hidden text-sm text-white/70 hover:text-white sm:block">
-          RSS
-        </a>
-      </div>
-      <nav aria-label="Kategori" className="border-t border-white/10">
-        <ul className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2 py-2 text-sm whitespace-nowrap sm:px-4">
-          <li>
-            <Link href="/" className="block rounded-full px-3 py-1.5 font-semibold text-white hover:bg-white/10">
-              Semua
+    <>
+      <header className="bg-canvas">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 sm:h-[4.5rem] sm:px-6">
+          <Link href="/" aria-label="Beranda" className="text-ink">
+            <Wordmark />
+          </Link>
+          <nav aria-label="Situs" className="flex items-center gap-5 text-sm font-semibold text-muted">
+            <Link href="/tentang" className="hidden hover:text-ink sm:block">
+              Tentang
             </Link>
-          </li>
-          {CATEGORIES.map((c) => (
-            <li key={c.slug}>
-              <Link
-                href={`/kategori/${c.slug}`}
-                className="flex items-center gap-2 rounded-full px-3 py-1.5 text-white/75 hover:bg-white/10 hover:text-white"
-              >
-                <CategoryDot slug={c.slug} className="size-2" />
-                {c.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </header>
+            <a href="/feed.xml" className="flex items-center gap-1.5 hover:text-ink">
+              <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true" fill="currentColor">
+                <circle cx="5" cy="19" r="2.2" />
+                <path d="M3 10.5v3a7.5 7.5 0 0 1 7.5 7.5h3A10.5 10.5 0 0 0 3 10.5zM3 3.5v3A14.5 14.5 0 0 1 17.5 21h3A17.5 17.5 0 0 0 3 3.5z" />
+              </svg>
+              RSS
+            </a>
+          </nav>
+        </div>
+      </header>
+      <Suspense fallback={<CategoryTabs pathname={null} />}>
+        <CategoryNav />
+      </Suspense>
+    </>
   );
 }

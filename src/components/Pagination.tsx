@@ -3,9 +3,9 @@ import Link from "next/link";
 export function Pagination({ page, totalPages, basePath }: { page: number; totalPages: number; basePath: string }) {
   if (totalPages <= 1) return null;
   const href = (p: number) => (p === 1 ? basePath : `${basePath}?page=${p}`);
-  const btn = "rounded-full border border-line bg-surface px-4 py-2 font-semibold hover:border-ink";
+  const btn = "rounded-full border border-line px-5 py-2.5 font-bold transition-colors hover:border-ink";
   return (
-    <nav className="mt-10 flex items-center justify-between gap-3 text-sm sm:justify-center" aria-label="Halaman">
+    <nav className="mt-10 flex items-center justify-between gap-3 border-t border-line pt-6 text-sm" aria-label="Halaman">
       {page > 1 ? <Link href={href(page - 1)} className={btn}>Sebelumnya</Link> : <span />}
       <span className="text-muted">
         Halaman {page} dari {totalPages}

@@ -212,7 +212,7 @@ function Dashboard({ apiKey, siteName, onLogout }: { apiKey: string; siteName: s
   const current = SECTIONS.find((s) => s.id === section)!;
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       {/* Sidebar (desktop) */}
       <aside className="sticky top-0 hidden h-dvh flex-col bg-ink p-4 text-white lg:flex">
         <div className="flex items-center gap-2.5 px-2 py-2">

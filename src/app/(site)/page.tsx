@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import {
-  ArticleGrid,
+  CategoryIndex,
   EmptyState,
-  GridSkeleton,
-  LatestList,
   LeadStory,
-  SectionTitle,
+  RiverSkeleton,
+  SectionHeading,
+  StoryRiver,
+  StoryTiles,
+  WithSidebar,
 } from "@/components/ArticleCard";
 import { AdView } from "@/components/Ads";
 import { Pagination, pageFromSearch } from "@/components/Pagination";
@@ -15,12 +17,12 @@ import { getLatestArticles, getPopularTags } from "@/lib/queries";
 
 export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-6 sm:gap-8">
+      <Suspense fallback={<div className="h-6" />}>
+        <TrendingTopics />
+      </Suspense>
       <Suspense fallback={<HomeSkeleton />}>
         <Latest searchParams={searchParams} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <PopularTags />
       </Suspense>
     </div>
   );
@@ -29,11 +31,31 @@ export default function HomePage({ searchParams }: PageProps<"/">) {
 function HomeSkeleton() {
   return (
     <div className="flex flex-col gap-10">
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="aspect-[16/9] animate-pulse rounded-2xl bg-[#dde2ea] lg:col-span-8" />
-        <div className="h-80 animate-pulse rounded-2xl bg-[#dde2ea] lg:col-span-4" />
-      </div>
-      <GridSkeleton />
+      <div className="-mx-4 h-[26rem] animate-pulse bg-mist sm:mx-0 sm:rounded-lg" />
+      <RiverSkeleton count={3} />
+    </div>
+  );
+}
+
+/** Most-used topics of the last weeks, as a scrollable row under the menu. */
+async function TrendingTopics() {
+  const tags = await getPopularTags(12);
+  if (tags.length === 0) return null;
+  return (
+    <div className="-mx-4 flex items-center gap-3 overflow-hidden px-4 sm:mx-0 sm:px-0">
+      <span className="shrink-0 text-sm font-bold">Lagi ramai</span>
+      <ul className="no-scrollbar flex gap-2 overflow-x-auto">
+        {tags.map((t) => (
+          <li key={t.tag} className="shrink-0">
+            <Link
+              href={`/tag/${t.tag}`}
+              className="block rounded-full bg-mist px-3 py-1 text-sm font-medium text-ink-soft transition-colors hover:bg-ink hover:text-white"
+            >
+              {t.tag}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -43,9 +65,7 @@ async function Latest({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const [{ items, totalPages }, ads] = await Promise.all([getLatestArticles({ page }), getPublicAds()]);
   if (items.length === 0) {
     return page === 1 ? (
-      <div className="rounded-2xl border-2 border-dashed border-line p-12 text-center text-muted">
-        Belum ada berita yang diterbitkan. Kembali lagi sebentar lagi.
-      </div>
+      <EmptyState text="Belum ada berita yang diterbitkan. Kembali lagi sebentar lagi." />
     ) : (
       <EmptyState text="Halaman ini kosong." />
     );
@@ -53,57 +73,32 @@ async function Latest({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
 
   if (page > 1) {
     return (
-      <section>
-        <SectionTitle>Berita sebelumnya</SectionTitle>
-        <ArticleGrid items={items} />
+      <WithSidebar side={<CategoryIndex />}>
+        <SectionHeading as="h1">Berita sebelumnya</SectionHeading>
+        <StoryRiver items={items} />
         <Pagination page={page} totalPages={totalPages} basePath="/" />
-      </section>
+      </WithSidebar>
     );
   }
 
   const [lead, ...others] = items;
-  const side = others.slice(0, 4);
+  const tiles = others.slice(0, 4);
   const rest = others.slice(4);
   return (
-    <>
-      <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
-        <div className="lg:col-span-8">
-          <LeadStory article={lead} />
-        </div>
-        <div className="lg:col-span-4">
-          <LatestList items={side} />
-        </div>
+    <div className="flex flex-col gap-10 sm:gap-12">
+      <h1 className="sr-only">Berita game terbaru</h1>
+      <div className="flex flex-col gap-6 sm:gap-8">
+        <LeadStory article={lead} />
+        <StoryTiles items={tiles} />
       </div>
       <AdView unit={ads.home} />
       {rest.length ? (
-        <section>
-          <SectionTitle>Berita lainnya</SectionTitle>
-          <ArticleGrid items={rest} />
-        </section>
+        <WithSidebar side={<CategoryIndex />}>
+          <SectionHeading>Berita lainnya</SectionHeading>
+          <StoryRiver items={rest} />
+          <Pagination page={page} totalPages={totalPages} basePath="/" />
+        </WithSidebar>
       ) : null}
-      <Pagination page={page} totalPages={totalPages} basePath="/" />
-    </>
-  );
-}
-
-async function PopularTags() {
-  const tags = await getPopularTags();
-  if (tags.length === 0) return null;
-  return (
-    <section>
-      <SectionTitle>Topik populer</SectionTitle>
-      <ul className="flex flex-wrap gap-2">
-        {tags.map((t) => (
-          <li key={t.tag}>
-            <Link
-              href={`/tag/${t.tag}`}
-              className="block rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-medium hover:border-ink"
-            >
-              #{t.tag}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    </div>
   );
 }

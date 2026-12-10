@@ -48,8 +48,8 @@ export function SafeImage({
 
 export function ImagePlaceholder({ className = "", label }: { className?: string; label?: string }) {
   return (
-    <div className={`grid place-items-center bg-[#dde2ea] ${className}`} role={label ? "img" : undefined} aria-label={label || undefined}>
-      <LogoMark className="size-8 opacity-40 grayscale" />
+    <div className={`grid place-items-center bg-mist ${className}`} role={label ? "img" : undefined} aria-label={label || undefined}>
+      <LogoMark className="size-9 text-[#cdd3de]" mono cutout="#f2f4f8" />
     </div>
   );
 }

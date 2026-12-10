@@ -5,8 +5,8 @@ export const metadata: Metadata = { title: "Kebijakan Privasi" };
 
 export default function PrivacyPage() {
   return (
-    <div className="prose-article mx-auto max-w-3xl">
-      <h1 className="font-wide text-3xl font-extrabold text-ink sm:text-4xl">Kebijakan Privasi</h1>
+    <div className="prose-page max-w-[42rem]">
+      <h1 className="font-headline border-b-2 border-ink pb-5 text-[2.25rem] leading-tight text-ink sm:text-[3rem]">Kebijakan Privasi</h1>
       <p>
         {siteConfig.name} tidak meminta pembaca membuat akun dan tidak mengumpulkan data pribadi secara
         langsung. Server kami dapat mencatat data teknis standar (alamat IP, jenis browser, halaman yang

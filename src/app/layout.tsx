@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { siteConfig } from "@/lib/config";
-import { archivo } from "./fonts";
+import { grotesk, serif } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export const viewport: Viewport = { themeColor: "#131a2b" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang={siteConfig.locale.split("-")[0]} className={`${archivo.variable} h-full antialiased`}>
+    <html lang={siteConfig.locale.split("-")[0]} className={`${grotesk.variable} ${serif.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

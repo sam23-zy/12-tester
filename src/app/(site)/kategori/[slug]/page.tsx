@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArticleGrid, EmptyState, GridSkeleton } from "@/components/ArticleCard";
+import { CategoryIndex, EmptyState, RiverSkeleton, StoryRiver, WithSidebar } from "@/components/ArticleCard";
 import { categoryDotClass } from "@/components/Category";
 import { Pagination, pageFromSearch } from "@/components/Pagination";
 import { CATEGORIES, getCategory } from "@/lib/categories";
@@ -25,19 +25,19 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   const category = getCategory((await params).slug);
   if (!category) notFound();
   return (
-    <div>
-      <header className="flex items-start gap-4">
-        <span aria-hidden="true" className={`mt-1.5 size-5 shrink-0 rounded-full sm:mt-2 sm:size-7 ${categoryDotClass(category.slug)}`} />
-        <div>
-          <h1 className="font-wide text-3xl font-extrabold sm:text-5xl">{category.label}</h1>
-          <p className="mt-1 text-muted sm:text-lg">{category.description}</p>
+    <div className="flex flex-col gap-8 sm:gap-10">
+      <header className="border-b-2 border-ink pb-6">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className={`h-8 w-1.5 rounded-full sm:h-11 sm:w-2 ${categoryDotClass(category.slug)}`} />
+          <h1 className="font-headline text-[2.25rem] leading-none sm:text-[3.25rem]">{category.label}</h1>
         </div>
+        <p className="mt-3 text-muted sm:text-lg">{category.description}</p>
       </header>
-      <div className="mt-8 sm:mt-10">
-        <Suspense fallback={<GridSkeleton />}>
+      <WithSidebar side={<CategoryIndex current={category.slug} />}>
+        <Suspense fallback={<RiverSkeleton />}>
           <CategoryList slug={category.slug} searchParams={searchParams} />
         </Suspense>
-      </div>
+      </WithSidebar>
     </div>
   );
 }
@@ -48,7 +48,7 @@ async function CategoryList({ slug, searchParams }: { slug: string } & Pick<Page
   if (items.length === 0) return <EmptyState />;
   return (
     <>
-      <ArticleGrid items={items} />
+      <StoryRiver items={items} />
       <Pagination page={page} totalPages={totalPages} basePath={`/kategori/${slug}`} />
     </>
   );
