@@ -135,6 +135,15 @@ Artikel langsung muncul di beranda, halaman kategori, tag, sitemap dan RSS.
 ### Hapus
 `DELETE /api/admin/articles/:id`
 
+### Banyak artikel sekaligus
+`POST /api/admin/articles/bulk`
+
+```json
+{ "action": "publish", "ids": [12, 15, 18] }
+```
+
+`action`: `publish` (yang sudah terbit dilewati), `reject` (boleh tambah `"reason"`), atau `delete` (permanen). Maksimal 200 ID per permintaan. Respons: `{ "action": "publish", "changed": 3, "requested": 3 }`.
+
 ### Tulis artikel manual
 `POST /api/admin/articles`
 

@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { and, count, desc, eq, gte, like, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, like, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { ARTICLE_STATUSES, articles, type Article } from "@/db/schema";
@@ -146,6 +146,54 @@ export async function deleteArticle(id: number) {
   const current = await getArticle(id);
   await db.delete(articles).where(eq(articles.id, id));
   if (current.status === "published") refreshSite(current);
+}
+
+export const bulkSchema = z.object({
+  action: z.enum(["publish", "reject", "delete"]),
+  ids: z.array(z.number().int().positive()).min(1).max(200),
+  reason: z.string().trim().max(300).optional(),
+});
+
+/**
+ * Publishes, rejects or deletes many articles in one go. Already-published articles are left as they
+ * are by "publish". Returns how many articles changed.
+ */
+export async function bulkAction({ action, ids, reason }: z.infer<typeof bulkSchema>) {
+  const unique = [...new Set(ids)];
+  const now = new Date();
+  const touchedPublished = await db
+    .select({ id: articles.id })
+    .from(articles)
+    .where(and(inArray(articles.id, unique), eq(articles.status, "published")))
+    .all();
+
+  let changed: { id: number }[];
+  if (action === "delete") {
+    changed = await db.delete(articles).where(inArray(articles.id, unique)).returning({ id: articles.id }).all();
+  } else if (action === "publish") {
+    changed = await db
+      .update(articles)
+      .set({
+        status: "published",
+        updatedAt: now,
+        rejectReason: null,
+        publishedAt: sql`coalesce(${articles.publishedAt}, ${now.getTime()})`,
+        publishedBy: "admin",
+      })
+      .where(and(inArray(articles.id, unique), ne(articles.status, "published")))
+      .returning({ id: articles.id })
+      .all();
+  } else {
+    changed = await db
+      .update(articles)
+      .set({ status: "rejected", updatedAt: now, rejectReason: reason || null })
+      .where(and(inArray(articles.id, unique), ne(articles.status, "rejected")))
+      .returning({ id: articles.id })
+      .all();
+  }
+
+  if (action === "publish" ? changed.length > 0 : touchedPublished.length > 0) refreshSite();
+  return { action, changed: changed.length, requested: unique.length };
 }
 
 /** Manually-written article from the admin app (goes straight to the chosen status). */
